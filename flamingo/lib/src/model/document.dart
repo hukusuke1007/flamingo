@@ -9,21 +9,18 @@ class Document<T> extends Base implements DocumentType {
     this.snapshot,
     this.values,
     CollectionReference<Map<String, dynamic>>? collectionRef,
-  })  : assert(
-          id == null || documentPath == null,
-          'Can be used only either of \'id\' or \'documentPath\'.',
-        ),
-        // ignore: lines_longer_than_80_chars
-        assert(
-          documentPath == null || collectionPath == null,
-          // ignore: lines_longer_than_80_chars
-          'Can be used only either of \'documentPath\' or \'collectionPath\'.',
-        ),
-        assert(
-          collectionPath == null || collectionRef == null,
-          // ignore: lines_longer_than_80_chars
-          'Can be used only either of \'collectionPath\' or \'collectionRef\'.',
-        ) {
+  }) : assert(
+         id == null || documentPath == null,
+         'Can be used only either of \'id\' or \'documentPath\'.',
+       ),
+       assert(
+         documentPath == null || collectionPath == null,
+         'Can be used only either of \'documentPath\' or \'collectionPath\'.',
+       ),
+       assert(
+         collectionPath == null || collectionRef == null,
+         'Can be used only either of \'collectionPath\' or \'collectionRef\'.',
+       ) {
     if (documentPath != null) {
       /// From reference path.
       final referenceDocument = Flamingo.instance.firestore.doc(documentPath);

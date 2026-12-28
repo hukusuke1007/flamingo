@@ -1,4 +1,7 @@
 // GENERATED CODE - DO NOT MODIFY BY HAND
+// dart format width=80
+
+// ignore_for_file: type=lint
 
 part of 'point.dart';
 
@@ -7,10 +10,7 @@ part of 'point.dart';
 // **************************************************************************
 
 /// Field value key
-enum PointKey {
-  pointInt,
-  pointDouble,
-}
+enum PointKey { pointInt, pointDouble }
 
 extension PointKeyExtension on PointKey {
   String get value {
@@ -19,8 +19,6 @@ extension PointKeyExtension on PointKey {
         return 'pointInt';
       case PointKey.pointDouble:
         return 'pointDouble';
-      default:
-        throw Exception('Invalid data key.');
     }
   }
 }
@@ -36,8 +34,14 @@ Map<String, dynamic> _$toData(Point doc) {
 
 /// For load data
 void _$fromData(Point doc, Map<String, dynamic> data) {
-  doc.pointInt =
-      Helper.valueFromKey<int?>(data, 'pointInt', defaultValue: null);
-  doc.pointDouble =
-      Helper.valueFromKey<double?>(data, 'pointDouble', defaultValue: null);
+  doc.pointInt = Helper.valueFromKey<int?>(
+    data,
+    'pointInt',
+    defaultValue: null,
+  );
+  doc.pointDouble = Helper.valueFromKey<double?>(
+    data,
+    'pointDouble',
+    defaultValue: null,
+  );
 }

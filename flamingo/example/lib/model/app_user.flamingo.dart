@@ -1,4 +1,7 @@
 // GENERATED CODE - DO NOT MODIFY BY HAND
+// dart format width=80
+
+// ignore_for_file: type=lint
 
 part of 'app_user.dart';
 
@@ -37,8 +40,6 @@ extension AppUserKeyExtension on AppUserKey {
         return 'photoUrl';
       case AppUserKey.newMessagesCount:
         return 'newMessagesCount';
-      default:
-        throw Exception('Invalid data key.');
     }
   }
 }
@@ -61,17 +62,34 @@ Map<String, dynamic> _$toData(AppUser doc) {
 /// For load data
 void _$fromData(AppUser doc, Map<String, dynamic> data) {
   doc.name = Helper.valueFromKey<String?>(data, 'name', defaultValue: null);
-  doc.username =
-      Helper.valueFromKey<String?>(data, 'username', defaultValue: null);
-  doc.firstName =
-      Helper.valueFromKey<String?>(data, 'firstName', defaultValue: null);
-  doc.lastName =
-      Helper.valueFromKey<String?>(data, 'lastName', defaultValue: null);
+  doc.username = Helper.valueFromKey<String?>(
+    data,
+    'username',
+    defaultValue: null,
+  );
+  doc.firstName = Helper.valueFromKey<String?>(
+    data,
+    'firstName',
+    defaultValue: null,
+  );
+  doc.lastName = Helper.valueFromKey<String?>(
+    data,
+    'lastName',
+    defaultValue: null,
+  );
   doc.email = Helper.valueFromKey<String?>(data, 'email', defaultValue: null);
-  doc.phoneNumber =
-      Helper.valueFromKey<String?>(data, 'phoneNumber', defaultValue: null);
-  doc.photoUrl =
-      Helper.valueFromKey<String?>(data, 'photoUrl', defaultValue: null);
-  doc.newMessagesCount =
-      Helper.valueFromIncrement<int>(data, 'newMessagesCount');
+  doc.phoneNumber = Helper.valueFromKey<String?>(
+    data,
+    'phoneNumber',
+    defaultValue: null,
+  );
+  doc.photoUrl = Helper.valueFromKey<String?>(
+    data,
+    'photoUrl',
+    defaultValue: null,
+  );
+  doc.newMessagesCount = Helper.valueFromIncrement<int>(
+    data,
+    'newMessagesCount',
+  );
 }

@@ -5,11 +5,11 @@ part 'list_sample.flamingo.dart';
 
 class ListSample extends Document<ListSample> {
   ListSample({
-    String? id,
-    DocumentSnapshot<Map<String, dynamic>>? snapshot,
-    Map<String, dynamic>? values,
-    CollectionReference<Map<String, dynamic>>? collectionRef,
-  }) : super(id: id, snapshot: snapshot, values: values);
+    super.id,
+    super.snapshot,
+    super.values,
+    super.collectionRef,
+  });
 
   @Field()
   List<String>? strList;

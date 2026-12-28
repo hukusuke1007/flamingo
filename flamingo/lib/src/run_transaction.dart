@@ -6,7 +6,9 @@ class RunTransaction {
     TransactionHandler<T> transactionHandler, {
     Duration timeout = const Duration(seconds: 5),
   }) {
-    return Flamingo.instance.firestore
-        .runTransaction<T>(transactionHandler, timeout: timeout);
+    return Flamingo.instance.firestore.runTransaction<T>(
+      transactionHandler,
+      timeout: timeout,
+    );
   }
 }

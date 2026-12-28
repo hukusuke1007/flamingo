@@ -1,4 +1,7 @@
 // GENERATED CODE - DO NOT MODIFY BY HAND
+// dart format width=80
+
+// ignore_for_file: type=lint
 
 part of 'public.dart';
 
@@ -7,23 +10,19 @@ part of 'public.dart';
 // **************************************************************************
 
 /// Field value key
-enum PublicKey {
-  domain,
-}
+enum PublicKey { domain }
 
 extension PublicKeyExtension on PublicKey {
   String get value {
     switch (this) {
       case PublicKey.domain:
         return 'domain';
-      default:
-        throw Exception('Invalid data key.');
     }
   }
 }
 
 /// For save data
-Map<String, dynamic> _$toData(Public doc) {
+Map<String, dynamic> _$toData(Public<dynamic> doc) {
   final data = <String, dynamic>{};
   Helper.writeNotNull(data, 'domain', doc.domain);
 
@@ -31,6 +30,6 @@ Map<String, dynamic> _$toData(Public doc) {
 }
 
 /// For load data
-void _$fromData(Public doc, Map<String, dynamic> data) {
+void _$fromData(Public<dynamic> doc, Map<String, dynamic> data) {
   doc.domain = Helper.valueFromKey<String?>(data, 'domain', defaultValue: null);
 }

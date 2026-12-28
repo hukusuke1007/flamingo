@@ -1,3 +1,24 @@
+## 4.0.0
+Supported Flutter 3.44 or later, cloud_firestore 7 and firebase_storage 14. Please use flamingo_generator 2.0.0 and run `dart run build_runner build` again.
+
+### Breaking changes
+- `save` keeps `createdAt` of the document which already has it. [#39](https://github.com/hukusuke1007/flamingo/issues/39)
+- `Field` and `Count` of cloud_firestore are not exported, because `Field` conflicts with `@Field()`. Import cloud_firestore to use them.
+- The default value of `storagePort` in `Flamingo.configureEmulator` is changed from 9099 to 9199.
+- `DocumentAccessor.increment` returns the value after the increment instead of the added value.
+
+### Added
+- `Increment.promisedValue`. [#31](https://github.com/hukusuke1007/flamingo/issues/31)
+
+### Fixed
+- `Flamingo.configureEmulator` was ignored after `Flamingo.initializeApp`, and the app connected to the actual Firestore. It throws `StateError` if it is called after using Firestore.
+- `update` cleared `createdAt` of the instance. [#39](https://github.com/hukusuke1007/flamingo/issues/39)
+- `CollectionPagingListener` threw an exception when it was disposed before loading, or when `initialLimit` was null.
+- `CollectionPagingListener.loadMore` cleared the list which was already returned.
+- `DocumentAccessor.increment<double>` threw an exception when `value` was omitted.
+- `int?` and `double?` were not converted from each other.
+- `writeModel`, `writeModelList` and `writeIncrement` did not accept null.
+
 # 3.0.0
 Updated Plugins and modified example code.
 

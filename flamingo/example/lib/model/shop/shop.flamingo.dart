@@ -1,4 +1,7 @@
 // GENERATED CODE - DO NOT MODIFY BY HAND
+// dart format width=80
+
+// ignore_for_file: type=lint
 
 part of 'shop.dart';
 
@@ -7,11 +10,7 @@ part of 'shop.dart';
 // **************************************************************************
 
 /// Field value key
-enum ShopKey {
-  name,
-  cart,
-  carts,
-}
+enum ShopKey { name, cart, carts }
 
 extension ShopKeyExtension on ShopKey {
   String get value {
@@ -22,8 +21,6 @@ extension ShopKeyExtension on ShopKey {
         return 'cart';
       case ShopKey.carts:
         return 'carts';
-      default:
-        throw Exception('Invalid data key.');
     }
   }
 }
@@ -32,7 +29,6 @@ extension ShopKeyExtension on ShopKey {
 Map<String, dynamic> _$toData(Shop doc) {
   final data = <String, dynamic>{};
   Helper.writeNotNull(data, 'name', doc.name);
-
   Helper.writeModelNotNull(data, 'cart', doc.cart);
   Helper.writeModelListNotNull(data, 'carts', doc.carts);
 
@@ -42,17 +38,16 @@ Map<String, dynamic> _$toData(Shop doc) {
 /// For load data
 void _$fromData(Shop doc, Map<String, dynamic> data) {
   doc.name = Helper.valueFromKey<String?>(data, 'name', defaultValue: null);
-
-  final _cart = Helper.valueMapFromKey<String, dynamic>(data, 'cart');
-  if (_cart != null) {
-    doc.cart = Cart(values: _cart);
+  final cartValue = Helper.valueMapFromKey<String, dynamic>(data, 'cart');
+  if (cartValue != null) {
+    doc.cart = Cart(values: cartValue);
   } else {
     doc.cart = null;
   }
 
-  final _carts = Helper.valueMapListFromKey<String, dynamic>(data, 'carts');
-  if (_carts != null) {
-    doc.carts = _carts.map((d) => Cart(values: d)).toList();
+  final cartsValue = Helper.valueMapListFromKey<String, dynamic>(data, 'carts');
+  if (cartsValue != null) {
+    doc.carts = cartsValue.map((d) => Cart(values: d)).toList();
   } else {
     doc.carts = null;
   }

@@ -4,6 +4,8 @@ import '../flamingo.dart';
 
 abstract class DocumentAccessorRepository {
   Future<void> save<T extends Document<T>>(Document<T> document);
+
+  /// Adds [value] to the field, and returns [entity] after the increment.
   Future<Increment<T>> increment<T extends num>(
     Increment<T> entity,
     DocumentReference reference, {
@@ -50,10 +52,8 @@ class DocumentAccessor implements DocumentAccessorRepository {
     required String fieldName,
     bool? isClear,
   }) async {
-    var updateValue = value;
-    if (isClear != null && isClear) {
-      updateValue = (T.toString() == 'double') ? 0.0 as T : 0 as T;
-    }
+    final isDouble = entity is Increment<double>;
+    final updateValue = isClear ?? false ? (isDouble ? 0.0 : 0) : value;
     final batch = Batch()
       ..updateRaw(
         entity.toData(updateValue, fieldName: fieldName, isClear: isClear),
@@ -61,7 +61,8 @@ class DocumentAccessor implements DocumentAccessorRepository {
         isTimestamp: true,
       );
     await batch.commit();
-    return Increment(value: updateValue as T);
+    final result = isClear ?? false ? 0 : (entity.value ?? 0) + value;
+    return Increment<T>(value: (isDouble ? result.toDouble() : result) as T);
   }
 
   @override
@@ -125,8 +126,9 @@ class DocumentAccessor implements DocumentAccessorRepository {
     Document<T> document,
     Source source,
   ) async {
-    final documentSnapshot =
-        await document.reference.get(GetOptions(source: source));
+    final documentSnapshot = await document.reference.get(
+      GetOptions(source: source),
+    );
     if (documentSnapshot.exists) {
       document.setSnapshot(documentSnapshot);
       return document;

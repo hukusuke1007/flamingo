@@ -7,8 +7,8 @@ class Address extends Model {
   Address({
     this.postCode,
     this.country,
-    Map<String, dynamic>? values,
-  }) : super(values: values);
+    super.values,
+  });
 
   @Field()
   String? postCode;

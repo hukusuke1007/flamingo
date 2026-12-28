@@ -5,11 +5,11 @@ part 'model_sample.flamingo.dart';
 
 class ModelSample extends Document<ModelSample> {
   ModelSample({
-    String? id,
-    DocumentSnapshot<Map<String, dynamic>>? snapshot,
-    Map<String, dynamic>? values,
-    CollectionReference<Map<String, dynamic>>? collectionRef,
-  }) : super(id: id, snapshot: snapshot, values: values);
+    super.id,
+    super.snapshot,
+    super.values,
+    super.collectionRef,
+  });
 
   @Field(isWriteNotNull: false)
   String? name;
@@ -34,6 +34,7 @@ class ModelSample extends Document<ModelSample> {
 
   void log() {
     print(
-        'ModelSample $id $name $strList $strMap $listStrMap ${file?.toJson()}');
+      'ModelSample $id $name $strList $strMap $listStrMap ${file?.toJson()}',
+    );
   }
 }

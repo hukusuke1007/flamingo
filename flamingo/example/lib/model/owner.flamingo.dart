@@ -1,4 +1,7 @@
 // GENERATED CODE - DO NOT MODIFY BY HAND
+// dart format width=80
+
+// ignore_for_file: type=lint
 
 part of 'owner.dart';
 
@@ -7,11 +10,7 @@ part of 'owner.dart';
 // **************************************************************************
 
 /// Field value key
-enum OwnerKey {
-  name,
-  address,
-  medals,
-}
+enum OwnerKey { name, address, medals }
 
 extension OwnerKeyExtension on OwnerKey {
   String get value {
@@ -22,8 +21,6 @@ extension OwnerKeyExtension on OwnerKey {
         return 'address';
       case OwnerKey.medals:
         return 'medals';
-      default:
-        throw Exception('Invalid data key.');
     }
   }
 }
@@ -32,7 +29,6 @@ extension OwnerKeyExtension on OwnerKey {
 Map<String, dynamic> _$toData(Owner doc) {
   final data = <String, dynamic>{};
   Helper.writeNotNull(data, 'name', doc.name);
-
   Helper.writeModelNotNull(data, 'address', doc.address);
   Helper.writeModelListNotNull(data, 'medals', doc.medals);
 
@@ -42,17 +38,19 @@ Map<String, dynamic> _$toData(Owner doc) {
 /// For load data
 void _$fromData(Owner doc, Map<String, dynamic> data) {
   doc.name = Helper.valueFromKey<String?>(data, 'name', defaultValue: null);
-
-  final _address = Helper.valueMapFromKey<String, dynamic>(data, 'address');
-  if (_address != null) {
-    doc.address = Address(values: _address);
+  final addressValue = Helper.valueMapFromKey<String, dynamic>(data, 'address');
+  if (addressValue != null) {
+    doc.address = Address(values: addressValue);
   } else {
     doc.address = null;
   }
 
-  final _medals = Helper.valueMapListFromKey<String, dynamic>(data, 'medals');
-  if (_medals != null) {
-    doc.medals = _medals.map((d) => Medal(values: d)).toList();
+  final medalsValue = Helper.valueMapListFromKey<String, dynamic>(
+    data,
+    'medals',
+  );
+  if (medalsValue != null) {
+    doc.medals = medalsValue.map((d) => Medal(values: d)).toList();
   } else {
     doc.medals = null;
   }

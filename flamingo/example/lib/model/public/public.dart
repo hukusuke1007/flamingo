@@ -5,16 +5,11 @@ part 'public.flamingo.dart';
 
 class Public<T> extends Document<T> {
   Public({
-    String? id,
-    DocumentSnapshot<Map<String, dynamic>>? snapshot,
-    Map<String, dynamic>? values,
-    CollectionReference<Map<String, dynamic>>? collectionRef,
-  }) : super(
-          id: id,
-          snapshot: snapshot,
-          values: values,
-          collectionRef: collectionRef,
-        );
+    super.id,
+    super.snapshot,
+    super.values,
+    super.collectionRef,
+  });
 
   @override
   CollectionReference<Map<String, dynamic>> get collectionRootReference =>

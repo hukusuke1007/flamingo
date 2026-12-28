@@ -1,4 +1,7 @@
 // GENERATED CODE - DO NOT MODIFY BY HAND
+// dart format width=80
+
+// ignore_for_file: type=lint
 
 part of 'score.dart';
 
@@ -7,11 +10,7 @@ part of 'score.dart';
 // **************************************************************************
 
 /// Field value key
-enum ScoreKey {
-  userId,
-
-  counter,
-}
+enum ScoreKey { userId, counter }
 
 extension ScoreKeyExtension on ScoreKey {
   String get value {
@@ -20,8 +19,6 @@ extension ScoreKeyExtension on ScoreKey {
         return 'userId';
       case ScoreKey.counter:
         return 'counter';
-      default:
-        throw Exception('Invalid data key.');
     }
   }
 }

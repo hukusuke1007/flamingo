@@ -19,9 +19,11 @@ class CollectionPagingListener<T extends Document<T>> {
     this.initialLimit,
     this.pagingLimit,
     required this.decode,
-  })  : _limit = initialLimit,
-        _pagingListenerController =
-            _PagingListener(query: query, limit: initialLimit, decode: decode);
+  }) : _limit = initialLimit,
+       _pagingListenerController = _PagingListener(
+         query: query,
+         decode: decode,
+       );
 
   final Query<Map<String, dynamic>> query;
   final int? initialLimit;
@@ -56,7 +58,7 @@ class CollectionPagingListener<T extends Document<T>> {
 
   /// Listen to snapshot from SnapshotListener.
   void fetch() {
-    assert(_initLoaded == false);
+    assert(!_initLoaded, 'fetch() can be called only once.');
     _disposer = _pagingListenerController.data.listen((event) {
       if (_limit != null) {
         _hasMore = event.length >= _limit!;
@@ -85,17 +87,20 @@ class CollectionPagingListener<T extends Document<T>> {
 class _PagingListener<T extends Document<T>> {
   _PagingListener({
     required this.query,
-    this.limit,
     required this.decode,
-    this.collectionReference,
   }) {
-    _loadController.switchMap<int>(Stream.value).listen(_fetch);
+    // switchMap cancels the previous listener when the limit is changed.
+    _disposer = _loadController
+        .switchMap((limit) {
+          final docs = <T>[];
+          final dataSource = limit != null ? query.limit(limit) : query;
+          return dataSource.snapshots().map((event) => (docs, event));
+        })
+        .listen((value) => _update(value.$1, value.$2));
   }
 
   final Query<Map<String, dynamic>> query;
-  final int? limit;
   final T Function(DocumentSnapshot<Map<String, dynamic>>) decode;
-  final CollectionReference? collectionReference;
 
   ValueStream<List<T>> get data => _dataController.stream;
   Stream<List<DocumentChangeData<T>>> get docChanges =>
@@ -106,49 +111,40 @@ class _PagingListener<T extends Document<T>> {
       BehaviorSubject<List<T>>.seeded([]);
   final PublishSubject<List<DocumentChangeData<T>>> _docChangesController =
       PublishSubject<List<DocumentChangeData<T>>>();
-  final PublishSubject<int> _loadController = PublishSubject<int>();
+  final PublishSubject<int?> _loadController = PublishSubject<int?>();
 
-  StreamSubscription<QuerySnapshot>? _disposer;
+  late final StreamSubscription<(List<T>, QuerySnapshot<Map<String, dynamic>>)>
+  _disposer;
 
   Future<void> dispose() async {
-    await _disposer?.cancel();
+    await _disposer.cancel();
     await _dataController.close();
     await _docChangesController.close();
     await _loadController.close();
   }
 
-  Future<void> _fetch(int? limit) async {
-    if (_disposer != null) {
-      await _disposer?.cancel();
-      _disposer = null;
-      _dataController.value.clear();
-    }
-    var dataSource = query;
-    if (limit != null) {
-      dataSource = dataSource.limit(limit);
-    }
-    _disposer = dataSource.snapshots().listen((event) {
-      final docs = _dataController.value;
-      final changes = <DocumentChangeData<T>>[];
-      for (final change in event.docChanges) {
-        final doc = decode(change.doc);
-        if (change.type == DocumentChangeType.added) {
-          docs.insert(change.newIndex, doc);
-        } else if (change.type == DocumentChangeType.modified) {
-          if (change.oldIndex == change.newIndex) {
-            docs[change.newIndex] = doc;
-          } else {
-            docs
-              ..removeAt(change.oldIndex)
-              ..insert(change.newIndex, doc);
-          }
-        } else if (change.type == DocumentChangeType.removed) {
-          docs.removeAt(change.oldIndex);
+  /// Applies the changes of [event] to [docs].
+  void _update(List<T> docs, QuerySnapshot<Map<String, dynamic>> event) {
+    final changes = <DocumentChangeData<T>>[];
+    for (final change in event.docChanges) {
+      final doc = decode(change.doc);
+      if (change.type == DocumentChangeType.added) {
+        docs.insert(change.newIndex, doc);
+      } else if (change.type == DocumentChangeType.modified) {
+        if (change.oldIndex == change.newIndex) {
+          docs[change.newIndex] = doc;
+        } else {
+          docs
+            ..removeAt(change.oldIndex)
+            ..insert(change.newIndex, doc);
         }
-        changes.add(DocumentChangeData<T>(doc: doc, docChange: change));
+      } else if (change.type == DocumentChangeType.removed) {
+        docs.removeAt(change.oldIndex);
       }
-      _dataController.add(docs);
-      _docChangesController.add(changes);
-    });
+      changes.add(DocumentChangeData<T>(doc: doc, docChange: change));
+    }
+    // Not to change the list which is already used by the UI.
+    _dataController.add([...docs]);
+    _docChangesController.add(changes);
   }
 }

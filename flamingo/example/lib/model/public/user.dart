@@ -8,15 +8,11 @@ part 'user.flamingo.dart';
 
 class User extends Public<User> {
   User({
-    String? id,
-    DocumentSnapshot<Map<String, dynamic>>? snapshot,
-    Map<String, dynamic>? values,
-    CollectionReference<Map<String, dynamic>>? collectionRef,
-  }) : super(
-            id: id,
-            snapshot: snapshot,
-            values: values,
-            collectionRef: collectionRef) {
+    super.id,
+    super.snapshot,
+    super.values,
+    super.collectionRef,
+  }) {
     setting = Collection(this, UserKey.setting.value);
   }
 
@@ -32,9 +28,9 @@ class User extends Public<User> {
 
   @override
   Map<String, dynamic> toData() => <String, dynamic>{
-        ...super.toData(),
-        ..._$toData(this),
-      };
+    ...super.toData(),
+    ..._$toData(this),
+  };
 
   @override
   void fromData(Map<String, dynamic> data) {

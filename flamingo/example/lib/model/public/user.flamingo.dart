@@ -1,4 +1,7 @@
 // GENERATED CODE - DO NOT MODIFY BY HAND
+// dart format width=80
+
+// ignore_for_file: type=lint
 
 part of 'user.dart';
 
@@ -7,11 +10,7 @@ part of 'user.dart';
 // **************************************************************************
 
 /// Field value key
-enum UserKey {
-  name,
-
-  setting,
-}
+enum UserKey { name, setting }
 
 extension UserKeyExtension on UserKey {
   String get value {
@@ -20,8 +19,6 @@ extension UserKeyExtension on UserKey {
         return 'name';
       case UserKey.setting:
         return 'setting';
-      default:
-        throw Exception('Invalid data key.');
     }
   }
 }

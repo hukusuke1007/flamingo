@@ -3,6 +3,11 @@ import '../flamingo.dart';
 abstract class BatchRepository {
   bool get isAddedDocument;
   int get addedDocumentCount;
+
+  /// Creates or merges the document.
+  ///
+  /// `createdAt` is set only when [document] does not have it yet, so it is kept
+  /// when a loaded document is saved again.
   void save<T extends Document<T>>(
     Document<T> document, {
     DocumentReference? reference,
@@ -52,9 +57,10 @@ class Batch implements BatchRepository {
   }) {
     final data = document.toData();
     final nowAt = Timestamp.now();
-    data[document.createdFieldValueKey] = nowAt;
+    final createdAt = document.createdAt ?? nowAt;
+    data[document.createdFieldValueKey] = createdAt;
     data[document.updatedFieldValueKey] = nowAt;
-    document.setAt(createdAt: nowAt, updatedAt: nowAt);
+    document.setAt(createdAt: createdAt, updatedAt: nowAt);
     _writeBatch.set(
       reference ?? document.reference,
       data,
@@ -71,7 +77,7 @@ class Batch implements BatchRepository {
     final data = document.toData();
     final nowAt = Timestamp.now();
     data[document.updatedFieldValueKey] = nowAt;
-    document.setAt(updatedAt: nowAt);
+    document.setAt(createdAt: document.createdAt, updatedAt: nowAt);
     _writeBatch.update(reference ?? document.reference, data);
     _batchDocument.add(_BatchDocument(document, ExecuteType.update));
   }

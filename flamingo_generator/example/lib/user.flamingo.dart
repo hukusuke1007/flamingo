@@ -1,4 +1,7 @@
 // GENERATED CODE - DO NOT MODIFY BY HAND
+// dart format width=80
+
+// ignore_for_file: type=lint
 
 part of 'user.dart';
 
@@ -58,8 +61,6 @@ extension UserKeyExtension on UserKey {
         return 'filesB';
       case UserKey.item:
         return 'item';
-      default:
-        throw Exception('Invalid data key.');
     }
   }
 }
@@ -74,11 +75,9 @@ Map<String, dynamic> _$toData(User doc) {
   Helper.writeNotNull(data, 'listIntMap', doc.listIntMap);
   Helper.writeIncrement(data, doc.point, 'point');
   Helper.writeIncrement(data, doc.score, 'score');
-
   Helper.writeModelNotNull(data, 'cartA', doc.cartA);
   Helper.writeModel(data, 'cartB', doc.cartB);
   Helper.writeModelListNotNull(data, 'carts', doc.carts);
-
   Helper.writeStorageNotNull(data, 'fileA', doc.fileA, isSetNull: true);
   Helper.writeStorage(data, 'image', doc.fileB, isSetNull: true);
   Helper.writeStorageListNotNull(data, 'filesA', doc.filesA, isSetNull: true);
@@ -90,32 +89,33 @@ Map<String, dynamic> _$toData(User doc) {
 /// For load data
 void _$fromData(User doc, Map<String, dynamic> data) {
   doc.name = Helper.valueFromKey<String?>(data, 'name', defaultValue: null);
-  doc.profile =
-      Helper.valueFromKey<String?>(data, 'profile', defaultValue: null);
+  doc.profile = Helper.valueFromKey<String?>(
+    data,
+    'profile',
+    defaultValue: null,
+  );
   doc.strList = Helper.valueListFromKey<String>(data, 'strList');
   doc.intMap = Helper.valueMapFromKey<String, int>(data, 'intMap');
   doc.listIntMap = Helper.valueMapListFromKey<String, int>(data, 'listIntMap');
   doc.point = Helper.valueFromIncrement<int>(data, 'point');
   doc.score = Helper.valueFromIncrement<double>(data, 'score');
-
-  final _cartA = Helper.valueMapFromKey<String, dynamic>(data, 'cartA');
-  if (_cartA != null) {
-    doc.cartA = Cart(values: _cartA);
+  final cartAValue = Helper.valueMapFromKey<String, dynamic>(data, 'cartA');
+  if (cartAValue != null) {
+    doc.cartA = Cart(values: cartAValue);
   } else {
     doc.cartA = null;
   }
 
-  final _cartB = Helper.valueMapFromKey<String, dynamic>(data, 'cartB');
-  if (_cartB != null) {
-    doc.cartB = Cart(values: _cartB);
+  final cartBValue = Helper.valueMapFromKey<String, dynamic>(data, 'cartB');
+  if (cartBValue != null) {
+    doc.cartB = Cart(values: cartBValue);
   } else {
     doc.cartB = null;
   }
 
-  final _carts = Helper.valueMapListFromKey<String, dynamic>(data, 'carts');
-  if (_carts != null) {
-    doc.carts =
-        _carts.where((d) => d != null).map((d) => Cart(values: d)).toList();
+  final cartsValue = Helper.valueMapListFromKey<String, dynamic>(data, 'carts');
+  if (cartsValue != null) {
+    doc.carts = cartsValue.map((d) => Cart(values: d)).toList();
   } else {
     doc.carts = null;
   }

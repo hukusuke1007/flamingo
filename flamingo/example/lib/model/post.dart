@@ -4,7 +4,7 @@ import 'package:flamingo_annotation/flamingo_annotation.dart';
 part 'post.flamingo.dart';
 
 class Post extends Document<Post> {
-  Post({String? id}) : super(id: id);
+  Post({super.id});
 
   @StorageField()
   StorageFile? file;

@@ -4,6 +4,7 @@ analyzer:
     - lib/l10n/messages_*.dart
     - ios/**
     - android/**
+    - build/**
 linter:
   rules:
     sort_pub_dependencies: false

@@ -3,14 +3,16 @@ import 'package:cloud_firestore/cloud_firestore.dart'
         CollectionReference,
         DocumentReference,
         FirebaseFirestore,
-        PersistenceSettings,
-        Settings;
+        Settings,
+        WebPersistentMultipleTabManager;
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_storage/firebase_storage.dart' show FirebaseStorage;
 import 'package:flutter/foundation.dart';
 import 'package:universal_io/io.dart';
 
-export 'package:cloud_firestore/cloud_firestore.dart';
+// `Field` and `Count` are for the pipeline of cloud_firestore. They are hidden
+// because `Field` conflicts with `@Field()` of flamingo_annotation.
+export 'package:cloud_firestore/cloud_firestore.dart' hide Count, Field;
 export 'package:firebase_storage/firebase_storage.dart';
 
 export 'src/batch.dart';
@@ -65,27 +67,48 @@ class Flamingo {
       FirebaseFirestore.instance.settings = settings;
     }
     if (kIsWeb && isWebCache) {
-      FirebaseFirestore.instance.enablePersistence(
-        const PersistenceSettings(synchronizeTabs: true),
+      FirebaseFirestore.instance.settings = const Settings(
+        persistenceEnabled: true,
+        webPersistentTabManager: WebPersistentMultipleTabManager(),
       );
     }
     instance._firestore = firestoreInstance ?? FirebaseFirestore.instance;
     instance._firebaseStorage = storageInstance ?? FirebaseStorage.instance;
-    instance._rootReference = instance.firestore.doc(rootPath ?? '/');
+    // cloud_firestore fixes the settings when the first reference is created, so
+    // [rootReference] is created later to accept [configureEmulator].
+    instance
+      .._rootPath = rootPath ?? '/'
+      .._rootReference = null;
   }
 
-  /// Set emulator
+  /// The Android emulator accesses the host machine by 10.0.2.2.
+  static String get _emulatorHost =>
+      !kIsWeb && Platform.isAndroid ? '10.0.2.2' : 'localhost';
+
+  /// Connect to the Firebase Local Emulator Suite.
+  ///
+  /// Call this after [initializeApp] and before using Firestore. Otherwise
+  /// cloud_firestore ignores the settings and connects to the actual Firebase,
+  /// so this throws [StateError] if [rootReference] is already used.
   static Future<void> configureEmulator({
     int firestorePort = 8080,
-    int storagePort = 9099,
+    int storagePort = 9199,
     bool persistenceEnabled = false,
     bool sslEnabled = false,
   }) async {
-    FirebaseFirestore.instance.settings = getEmulatorSettings(
+    final firestore = FirebaseFirestore.instance;
+    final settings = getEmulatorSettings(
       port: firestorePort,
       persistenceEnabled: persistenceEnabled,
       sslEnabled: sslEnabled,
     );
+    if (instance._rootReference != null &&
+        firestore.settings.host != settings.host) {
+      throw StateError(
+        'configureEmulator() must be called before using Firestore.',
+      );
+    }
+    firestore.settings = settings;
     await configureStorageEmulator(port: storagePort);
   }
 
@@ -94,31 +117,31 @@ class Flamingo {
     int port = 8080,
     bool persistenceEnabled = false,
     bool sslEnabled = false,
-  }) =>
-      Settings(
-        persistenceEnabled: persistenceEnabled,
-        host: '${Platform.isAndroid ? '10.0.2.2' : 'localhost'}:$port',
-        sslEnabled: sslEnabled,
-      );
+  }) => Settings(
+    persistenceEnabled: persistenceEnabled,
+    host: '$_emulatorHost:$port',
+    sslEnabled: sslEnabled,
+  );
 
   /// Setting Storage Emulator
   static Future<void> configureStorageEmulator({
     int port = 9199,
-  }) =>
-      FirebaseStorage.instance.useStorageEmulator(
-        Platform.isAndroid ? '10.0.2.2' : 'localhost',
-        port,
-      );
+  }) => FirebaseStorage.instance.useStorageEmulator(
+    _emulatorHost,
+    port,
+  );
 
   /// Clear cache
   static Future<void> clearCache() =>
       Flamingo.instance.firestore.clearPersistence();
 
-  DocumentReference<Map<String, dynamic>> get rootReference => _rootReference;
+  DocumentReference<Map<String, dynamic>> get rootReference =>
+      _rootReference ??= firestore.doc(_rootPath);
   FirebaseFirestore get firestore => _firestore;
   FirebaseStorage get firebaseStorage => _firebaseStorage;
 
-  late DocumentReference<Map<String, dynamic>> _rootReference;
+  late String _rootPath;
+  DocumentReference<Map<String, dynamic>>? _rootReference;
   late FirebaseFirestore _firestore;
   late FirebaseStorage _firebaseStorage;
 }

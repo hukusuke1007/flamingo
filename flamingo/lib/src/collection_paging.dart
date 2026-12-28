@@ -33,8 +33,10 @@ class CollectionPaging<T extends Document<T>> {
   Future<List<T>> loadMore({
     Source source = Source.serverAndCache,
   }) async {
-    final documents =
-        await _load(source: source, startAfterDocument: _startAfterDocument);
+    final documents = await _load(
+      source: source,
+      startAfterDocument: _startAfterDocument,
+    );
     return documents.map(decode).cast<T>().toList();
   }
 
