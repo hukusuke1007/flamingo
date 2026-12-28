@@ -1,6 +1,10 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
+/// The number which is incremented on the server.
+///
+/// Call [onRefresh] in `onCompleted` of the document.
 class Increment<T extends num> {
+  /// Creates the field. It is usually created without arguments.
   Increment({
     this.value,
     this.incrementValue,
@@ -30,6 +34,13 @@ class Increment<T extends num> {
     return _toT((value ?? 0) + incrementValue!);
   }
 
+  /// Returns the copy which has the same values, including the values which are
+  /// not saved yet.
+  Increment<T> copy() =>
+      Increment<T>(value: value, incrementValue: incrementValue)
+        ..isClearValue = isClearValue;
+
+  /// Returns the data to increment the field.
   Map<String, dynamic> toData(
     num value, {
     required String fieldName,

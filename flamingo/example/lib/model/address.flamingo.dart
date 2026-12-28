@@ -45,3 +45,22 @@ void _$fromData(Address doc, Map<String, dynamic> data) {
     defaultValue: null,
   );
 }
+
+extension AddressCopyWithExtension on Address {
+  /// Returns the copy with the specified values. Null can be specified to clear
+  /// the value.
+  ///
+  /// Changing the copy does not affect the original, because the lists, the
+  /// maps and the models in it are also copied.
+  Address Function({String? postCode, String? country}) get copyWith =>
+      ({
+        Object? postCode = Helper.unspecified,
+        Object? country = Helper.unspecified,
+      }) => Address()
+        ..postCode = identical(postCode, Helper.unspecified)
+            ? this.postCode
+            : postCode as String?
+        ..country = identical(country, Helper.unspecified)
+            ? this.country
+            : country as String?;
+}

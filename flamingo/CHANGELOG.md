@@ -1,3 +1,41 @@
+## 4.1.0
+Please use flamingo_annotation 2.0.0 and flamingo_generator 2.1.0, and run `dart run build_runner build` again.
+
+### Added
+- `copyWith` is generated for each model, to copy it without changing the original. [README](https://github.com/hukusuke1007/flamingo#copy-the-model-without-changing-the-original)
+- `Document.copyMetadata`, `Increment.copy`, `StorageFile.copy` and `Helper.copyValue`, which are used by `copyWith`.
+- `updatedFieldValueKey` of `DocumentAccessor.increment`.
+- `Flamingo.initializeApp` and `Flamingo.overrideWithSetting` support the app other than the default one, and the app without the bucket of Cloud Storage.
+
+### Changed
+- `UnsupportedError` is thrown if the collection name is unknown because the class name is changed by the release build for web or `--obfuscate`. The documents were saved in the collection such as `minified:j`. Override `modelName` to specify the name.
+- `ArgumentError` is thrown if documents of different databases are added to `Batch`.
+- The errors of Firestore and `decode` are added to `CollectionPagingListener.data`. They were not caught.
+- `CollectionPagingListener.loadMore` is ignored while the previous page is loading.
+- `Storage.deleteWithDoc` updates the document even if the file does not exist.
+- `StateError` is thrown if flamingo is used before `Flamingo.initializeApp`.
+- `Type` and `kIsWasm` of cloud_firestore are not exported, because they conflict with those of dart:core and Flutter.
+- The setter of `Flamingo.instance` is deprecated. Use `Flamingo.overrideWithSetting`.
+
+### Fixed
+- `id`, `reference`, `documentPath` and `collectionPath` of `Document` were not consistent with each other in some cases, such as after `setSnapshot`. `Collection` and `Counter` also follow the reference of the parent.
+- `createdAt` and `updatedAt` were changed even if the commit of `Batch` failed.
+- `onCompleted` of the other documents was not called if one of them threw an error.
+- `Batch` changed the map of the caller.
+- `Batch` and `DistributedCounter` used the default database for the documents of other databases.
+- `fromCache` was called twice if it threw an error.
+- `CollectionPaging` skipped documents when `loadMore` was called during `load` or after an empty page.
+- `CollectionPagingListener` stopped if `decode` failed once.
+- The settings were not applied to the app specified by `name` of `Flamingo.initializeApp`.
+- An error of the upload was also thrown as an unhandled error, and `Storage` threw an error when it was disposed during the upload.
+- The values in `Map` were not converted between int and double, and `DateTime` could not be loaded.
+- `additionalData` and `metadata` of `StorageFile` were shared with the maps of the caller.
+
+### Performance
+- `Storage.save` uploads the file without reading the whole of it into the memory, except on web.
+- `DocumentSnapshot.data` is called only once for each document.
+- `CollectionPagingListener` does not keep the duplicate of the documents.
+
 ## 4.0.0
 Supported Flutter 3.44 or later, cloud_firestore 7 and firebase_storage 14. Please use flamingo_generator 2.0.0 and run `dart run build_runner build` again.
 

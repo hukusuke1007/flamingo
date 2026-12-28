@@ -101,6 +101,15 @@ void main() {
     expect(await load(), isNull);
   });
 
+  test('Should restore timestamps if the commit fails', () async {
+    final user = User(collectionRef: deniedCollection);
+    final batch = Batch()..save(user);
+    expect(user.createdAt, isNotNull);
+    await expectLater(batch.commit(), throwsA(isPermissionDenied));
+    expect(user.createdAt, isNull);
+    expect(user.updatedAt, isNull);
+  });
+
   test('Should call onCompleted after the commit', () async {
     final card = CreditCard()..point.incrementValue = 1;
     final batch = Batch()..save(card);

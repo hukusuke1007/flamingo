@@ -3,148 +3,165 @@ import 'dart:async';
 import 'package:flamingo/flamingo.dart';
 import 'package:rxdart/rxdart.dart';
 
+/// The change of a document.
 class DocumentChangeData<T extends Document<T>> {
   DocumentChangeData({
     required this.doc,
     required this.docChange,
   });
+
+  /// The document after the change. It is the last one if it was removed.
   final T doc;
+
+  /// The change which was notified by Firestore.
   final DocumentChange docChange;
 }
 
 /// CollectionPagingListener is SnapshotListener + Paging features.
 class CollectionPagingListener<T extends Document<T>> {
+  /// Creates the instance. All documents are listened to if [initialLimit] is
+  /// null.
   CollectionPagingListener({
     required this.query,
     this.initialLimit,
     this.pagingLimit,
     required this.decode,
-  }) : _limit = initialLimit,
-       _pagingListenerController = _PagingListener(
-         query: query,
-         decode: decode,
-       );
+  }) : _limit = initialLimit;
 
+  /// The query to be listened to.
   final Query<Map<String, dynamic>> query;
+
+  /// The number of the documents in the first page.
   final int? initialLimit;
+
+  /// The number of the documents to be added by [loadMore].
   final int? pagingLimit;
+
+  /// Converts the snapshot to the document.
   final T Function(DocumentSnapshot<Map<String, dynamic>>) decode;
 
+  /// The documents of all the loaded pages.
+  ///
+  /// The errors of Firestore, such as `permission-denied`, and [decode] are also
+  /// added.
   ValueStream<List<T>> get data => _dataController.stream;
+
+  /// The changes from the previous [data].
+  ///
+  /// Firestore is listened to again by [loadMore], so the documents which are
+  /// already loaded are also added as [DocumentChangeType.added].
   Stream<List<DocumentChangeData<T>>> get docChanges =>
       _docChangesController.stream;
-  int get count => _dataController.value.length;
+
+  /// The number of the documents in [data].
+  int get count => _count;
+
+  /// Whether the next page can exist.
   bool get hasMore => _hasMore;
 
-  final _PagingListener<T> _pagingListenerController;
   final BehaviorSubject<List<T>> _dataController =
       BehaviorSubject<List<T>>.seeded([]);
   final PublishSubject<List<DocumentChangeData<T>>> _docChangesController =
       PublishSubject<List<DocumentChangeData<T>>>();
 
-  StreamSubscription<List<T>>? _disposer;
+  StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _disposer;
 
+  int _count = 0;
   bool _hasMore = true;
-  bool _initLoaded = false;
+  bool _isLoading = false;
+  bool _isDisposed = false;
   int? _limit;
 
   /// To dispose SnapshotListener.
   Future<void> dispose() async {
-    await _pagingListenerController.dispose();
+    _isDisposed = true;
+    await _disposer?.cancel();
     await _dataController.close();
     await _docChangesController.close();
-    await _disposer?.cancel();
   }
 
   /// Listen to snapshot from SnapshotListener.
   void fetch() {
-    assert(!_initLoaded, 'fetch() can be called only once.');
-    _disposer = _pagingListenerController.data.listen((event) {
-      if (_limit != null) {
-        _hasMore = event.length >= _limit!;
-      } else {
-        _hasMore = false;
-      }
-      _dataController.add(event);
-    });
-
-    _pagingListenerController.docChanges
-        .where((event) => event.isNotEmpty)
-        .pipe(_docChangesController);
-    _pagingListenerController.onLoad.add(_limit);
-    _initLoaded = true;
+    assert(_disposer == null, 'fetch() can be called only once.');
+    _listen();
   }
 
   /// To load next page data using SnapshotListener.
+  ///
+  /// This is ignored while the previous page is loading.
   void loadMore() {
-    if (_hasMore && _limit != null && pagingLimit != null) {
+    if (_disposer != null &&
+        !_isLoading &&
+        _hasMore &&
+        _limit != null &&
+        pagingLimit != null) {
       _limit = _limit! + pagingLimit!;
-      _pagingListenerController.onLoad.add(_limit);
+      _listen();
     }
   }
-}
 
-class _PagingListener<T extends Document<T>> {
-  _PagingListener({
-    required this.query,
-    required this.decode,
-  }) {
-    // switchMap cancels the previous listener when the limit is changed.
-    _disposer = _loadController
-        .switchMap((limit) {
-          final docs = <T>[];
-          final dataSource = limit != null ? query.limit(limit) : query;
-          return dataSource.snapshots().map((event) => (docs, event));
-        })
-        .listen((value) => _update(value.$1, value.$2));
+  void _listen() {
+    if (_isDisposed) {
+      return;
+    }
+    _isLoading = true;
+    unawaited(_disposer?.cancel());
+    final limit = _limit;
+    // The changes are applied to this. It is null if [decode] failed, because
+    // the next changes can't be applied to the incomplete list.
+    List<T>? docs = [];
+
+    void onSnapshot(QuerySnapshot<Map<String, dynamic>> snapshot) {
+      final previous = docs;
+      docs = null;
+      final changes = [
+        for (final change in snapshot.docChanges)
+          DocumentChangeData(doc: decode(change.doc), docChange: change),
+      ];
+      final current = previous != null
+          ? _applyChanges(previous, changes)
+          : snapshot.docs.map(decode).toList();
+      docs = current;
+      _count = current.length;
+      _hasMore = limit != null && current.length >= limit;
+      // Not to change the list which is already used by the UI.
+      _dataController.add([...current]);
+      if (changes.isNotEmpty) {
+        _docChangesController.add(changes);
+      }
+    }
+
+    void onError(Object error, StackTrace stackTrace) {
+      _isLoading = false;
+      _dataController.addError(error, stackTrace);
+    }
+
+    _disposer = (limit != null ? query.limit(limit) : query).snapshots().listen(
+      (snapshot) {
+        _isLoading = false;
+        try {
+          onSnapshot(snapshot);
+        } on Object catch (error, stackTrace) {
+          onError(error, stackTrace);
+        }
+      },
+      onError: onError,
+    );
   }
 
-  final Query<Map<String, dynamic>> query;
-  final T Function(DocumentSnapshot<Map<String, dynamic>>) decode;
-
-  ValueStream<List<T>> get data => _dataController.stream;
-  Stream<List<DocumentChangeData<T>>> get docChanges =>
-      _docChangesController.stream;
-  Sink<int?> get onLoad => _loadController.sink;
-
-  final BehaviorSubject<List<T>> _dataController =
-      BehaviorSubject<List<T>>.seeded([]);
-  final PublishSubject<List<DocumentChangeData<T>>> _docChangesController =
-      PublishSubject<List<DocumentChangeData<T>>>();
-  final PublishSubject<int?> _loadController = PublishSubject<int?>();
-
-  late final StreamSubscription<(List<T>, QuerySnapshot<Map<String, dynamic>>)>
-  _disposer;
-
-  Future<void> dispose() async {
-    await _disposer.cancel();
-    await _dataController.close();
-    await _docChangesController.close();
-    await _loadController.close();
-  }
-
-  /// Applies the changes of [event] to [docs].
-  void _update(List<T> docs, QuerySnapshot<Map<String, dynamic>> event) {
-    final changes = <DocumentChangeData<T>>[];
-    for (final change in event.docChanges) {
-      final doc = decode(change.doc);
-      if (change.type == DocumentChangeType.added) {
-        docs.insert(change.newIndex, doc);
-      } else if (change.type == DocumentChangeType.modified) {
-        if (change.oldIndex == change.newIndex) {
-          docs[change.newIndex] = doc;
-        } else {
+  List<T> _applyChanges(List<T> docs, List<DocumentChangeData<T>> changes) {
+    for (final DocumentChangeData(:doc, docChange: change) in changes) {
+      switch (change.type) {
+        case DocumentChangeType.added:
+          docs.insert(change.newIndex, doc);
+        case DocumentChangeType.modified:
           docs
             ..removeAt(change.oldIndex)
             ..insert(change.newIndex, doc);
-        }
-      } else if (change.type == DocumentChangeType.removed) {
-        docs.removeAt(change.oldIndex);
+        case DocumentChangeType.removed:
+          docs.removeAt(change.oldIndex);
       }
-      changes.add(DocumentChangeData<T>(doc: doc, docChange: change));
     }
-    // Not to change the list which is already used by the UI.
-    _dataController.add([...docs]);
-    _docChangesController.add(changes);
+    return docs;
   }
 }

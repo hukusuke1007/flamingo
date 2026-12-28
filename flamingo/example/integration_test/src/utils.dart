@@ -29,6 +29,16 @@ Future<Map<String, dynamic>?> loadRaw(Document<dynamic> document) async =>
 CollectionReference<Map<String, dynamic>> createCollection() =>
     rootReference.collection('test_${Helper.randomString(length: 20)}');
 
+/// The collection which is not allowed by `firestore.rules`.
+CollectionReference<Map<String, dynamic>> get deniedCollection =>
+    rootReference.collection('denied');
+
+final Matcher isPermissionDenied = isA<FirebaseException>().having(
+  (e) => e.code,
+  'code',
+  'permission-denied',
+);
+
 /// Waits for the clock to move, so the next timestamp is newer.
 Future<void> waitForNextTimestamp() =>
     Future<void>.delayed(const Duration(milliseconds: 10));

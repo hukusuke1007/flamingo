@@ -55,3 +55,36 @@ void _$fromData(Owner doc, Map<String, dynamic> data) {
     doc.medals = null;
   }
 }
+
+extension OwnerCopyWithExtension on Owner {
+  /// Returns the copy with the specified values. Null can be specified to clear
+  /// the value.
+  ///
+  /// Changing the copy does not affect the original, because the lists, the
+  /// maps and the models in it are also copied.
+  Owner Function({String? name, Address? address, List<Medal>? medals})
+  get copyWith =>
+      ({
+        Object? name = Helper.unspecified,
+        Object? address = Helper.unspecified,
+        Object? medals = Helper.unspecified,
+      }) => Owner(id: this.id, collectionRef: this.collectionRef)
+        ..copyMetadata(this)
+        ..name = identical(name, Helper.unspecified)
+            ? this.name
+            : name as String?
+        ..address = identical(address, Helper.unspecified)
+            ? switch (this.address) {
+                final v0? => AddressCopyWithExtension(v0).copyWith(),
+                null => null,
+              }
+            : address as Address?
+        ..medals = identical(medals, Helper.unspecified)
+            ? switch (this.medals) {
+                final v0? => [
+                  for (final e0 in v0) MedalCopyWithExtension(e0).copyWith(),
+                ],
+                null => null,
+              }
+            : medals as List<Medal>?;
+}

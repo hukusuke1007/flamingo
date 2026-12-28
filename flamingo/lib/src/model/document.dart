@@ -1,7 +1,13 @@
 import '../../flamingo.dart';
 import '../base.dart';
 
+/// The class which corresponds to a document of Firestore.
 class Document<T> extends Base implements DocumentType {
+  /// Creates the document. The ID is generated automatically by default.
+  ///
+  /// The reference is decided by [documentPath], [collectionPath],
+  /// [collectionRef], [snapshot] and [collectionRootReference] in this order.
+  /// The fields are loaded from [snapshot] or [values].
   Document({
     String? id,
     String? documentPath,
@@ -21,38 +27,19 @@ class Document<T> extends Base implements DocumentType {
          collectionPath == null || collectionRef == null,
          'Can be used only either of \'collectionPath\' or \'collectionRef\'.',
        ) {
-    if (documentPath != null) {
-      /// From reference path.
-      final referenceDocument = Flamingo.instance.firestore.doc(documentPath);
-      _id = referenceDocument.id;
-      _collectionRef = referenceDocument.parent;
-      _reference = referenceDocument;
-    } else {
-      /// Set collectionRef
-      if (collectionPath != null) {
-        _collectionRef = Flamingo.instance.firestore.collection(collectionPath);
-      } else if (collectionRef != null) {
-        _collectionRef = collectionRef;
-      } else if (snapshot != null) {
-        _collectionRef = snapshot!.reference.parent;
-      } else {
-        _collectionRef = collectionRootReference;
-      }
+    final reference = _createReference(
+      id: id,
+      documentPath: documentPath,
+      collection: collectionPath != null
+          ? Flamingo.instance.firestore.collection(collectionPath)
+          : collectionRef,
+    );
+    _reference = reference;
 
-      /// Set reference and Id
-      if (id != null) {
-        _reference = _collectionRef.doc(id);
-        _id = id;
-      } else {
-        _reference = _collectionRef.doc();
-        _id = _reference.id;
-      }
-
-      /// From snapshot
-      if (snapshot != null) {
-        setSnapshot(snapshot!); // setSnapshotでidが作られる
-        _reference = _collectionRef.doc(_id);
-      }
+    /// From snapshot
+    if (snapshot != null) {
+      setSnapshot(snapshot!);
+      _reference = reference;
     }
 
     /// From values
@@ -60,12 +47,12 @@ class Document<T> extends Base implements DocumentType {
       _fromAt(values!);
       fromData(values!);
     }
-
-    /// Set path
-    _collectionPath = _collectionRef.path;
-    _documentPath = _reference.path;
   }
 
+  /// Returns the path of the collection, or of the document if [id] is set.
+  ///
+  /// The name of [T] is used if [collectionPath] is not set. Use
+  /// [Document.collectionPath] of the instance if [modelName] is overridden.
   static String path<T extends Document<DocumentType>>({
     String? id,
     String? collectionPath,
@@ -74,7 +61,7 @@ class Document<T> extends Base implements DocumentType {
       return id != null ? '$collectionPath/$id' : collectionPath;
     } else {
       final collectionPath0 = Flamingo.instance.rootReference
-          .collection(T.toString().toLowerCase())
+          .collection(_collectionName(T))
           .path;
       return id != null ? '$collectionPath0/$id' : collectionPath0;
     }
@@ -86,37 +73,54 @@ class Document<T> extends Base implements DocumentType {
 
   /// Field
   Timestamp? _createdAt;
+
+  /// When this was saved first. It is null if it is not saved.
   Timestamp? get createdAt => _createdAt;
 
   Timestamp? _updatedAt;
+
+  /// When this was saved last. It is null if it is not saved.
   Timestamp? get updatedAt => _updatedAt;
 
-  late String _id;
-  String get id => _id;
+  /// The document ID.
+  String get id => _reference.id;
 
-  /// For reference
-  String get modelName => toString()
-      .replaceAll('*', '')
-      .split(' ')[2]
-      .replaceAll("'", '')
-      .toLowerCase();
+  /// The name of the collection in [Flamingo.rootReference], which is used when
+  /// the collection is not specified by the constructor.
+  ///
+  /// The default is the class name in lower case. The class name is changed by
+  /// `flutter build web --release` and `--obfuscate`, so override this for those
+  /// builds. Otherwise this throws [UnsupportedError].
+  ///
+  /// ```dart
+  /// @override
+  /// String get modelName => 'user';
+  /// ```
+  String get modelName => _collectionName(runtimeType);
 
+  /// The collection which is used when it is not specified by the constructor.
   CollectionReference<Map<String, dynamic>> get collectionRootReference =>
       Flamingo.instance.rootReference.collection(modelName);
 
-  late String _collectionPath;
-  String get collectionPath => _collectionPath;
+  /// The path of [collectionRef].
+  String get collectionPath => collectionRef.path;
 
-  late String _documentPath;
-  String get documentPath => _documentPath;
+  /// The path of [reference].
+  String get documentPath => _reference.path;
 
-  late CollectionReference<Map<String, dynamic>> _collectionRef;
-  CollectionReference<Map<String, dynamic>> get collectionRef => _collectionRef;
+  /// The collection which has this document.
+  CollectionReference<Map<String, dynamic>> get collectionRef =>
+      _reference.parent;
 
   late DocumentReference<Map<String, dynamic>> _reference;
+
+  /// The reference of this document.
   DocumentReference<Map<String, dynamic>> get reference => _reference;
 
+  /// The key of [createdAt] in Firestore.
   String get createdFieldValueKey => documentCreatedAtKey;
+
+  /// The key of [updatedAt] in Firestore.
   String get updatedFieldValueKey => documentUpdatedAtKey;
 
   /// Data for save
@@ -130,14 +134,28 @@ class Document<T> extends Base implements DocumentType {
 
   /// Set snapshot and documentId.
   void setSnapshot(DocumentSnapshot<Map<String, dynamic>> snap) {
-    _id = snap.id;
-    if (snap.exists && snap.data() != null) {
-      final data = snap.data()!;
+    if (snap.id != id) {
+      _reference = collectionRef.doc(snap.id);
+    }
+    // data() decodes all the fields every time.
+    final data = snap.data();
+    if (data != null) {
       _fromAt(data);
       fromData(data);
     }
   }
 
+  /// Takes over [reference], [createdAt] and [updatedAt] of [source].
+  ///
+  /// This is for the generated `copyWith`. [snapshot] and [values] are not
+  /// taken over because they are not the data of the copy.
+  void copyMetadata(Document<DocumentType> source) {
+    _reference = source._reference;
+    _createdAt = source._createdAt;
+    _updatedAt = source._updatedAt;
+  }
+
+  /// Changes [createdAt] and [updatedAt] of this instance.
   void setAt({
     Timestamp? createdAt,
     Timestamp? updatedAt,
@@ -147,17 +165,43 @@ class Document<T> extends Base implements DocumentType {
   }
 
   /// Private method
-  void _fromAt(Map<String, dynamic> data) {
-    if (data[createdFieldValueKey] is Map) {
-      _createdAt = timestampFromMap(data, createdFieldValueKey);
-    } else if (data[createdFieldValueKey] is Timestamp) {
-      _createdAt = data[createdFieldValueKey] as Timestamp;
+  DocumentReference<Map<String, dynamic>> _createReference({
+    String? id,
+    String? documentPath,
+    CollectionReference<Map<String, dynamic>>? collection,
+  }) {
+    if (documentPath != null) {
+      return Flamingo.instance.firestore.doc(documentPath);
     }
-
-    if (data[updatedFieldValueKey] is Map) {
-      _updatedAt = timestampFromMap(data, updatedFieldValueKey);
-    } else if (data[updatedFieldValueKey] is Timestamp) {
-      _updatedAt = data[updatedFieldValueKey] as Timestamp;
+    if (snapshot != null && collection == null) {
+      return snapshot!.reference;
     }
+    return (collection ?? collectionRootReference).doc(snapshot?.id ?? id);
   }
+
+  void _fromAt(Map<String, dynamic> data) {
+    _createdAt = _timestamp(data, createdFieldValueKey) ?? _createdAt;
+    _updatedAt = _timestamp(data, updatedFieldValueKey) ?? _updatedAt;
+  }
+
+  Timestamp? _timestamp(Map<String, dynamic> data, String key) {
+    final dynamic value = data[key];
+    return value is Timestamp ? value : timestampFromMap(data, key);
+  }
+
+  static String _collectionName(Type type) {
+    if (_isObfuscated) {
+      throw UnsupportedError(
+        'The collection name is unknown because the class name is changed to '
+        '$type by the build. Override modelName of the document, or specify '
+        'collectionPath.',
+      );
+    }
+    return '$type'.split(' ').first.toLowerCase();
+  }
+
+  static final bool _isObfuscated = '$_ClassNameProbe' != '_ClassNameProbe';
 }
+
+/// Its name is changed if the build minifies or obfuscates the code.
+class _ClassNameProbe {}

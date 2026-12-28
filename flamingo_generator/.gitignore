@@ -9,3 +9,4 @@ build/
 pubspec.lock
 .metadata
 flamingo_generator.iml
+pubspec_overrides.yaml

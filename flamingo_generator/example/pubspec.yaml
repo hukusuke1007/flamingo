@@ -9,7 +9,7 @@ environment:
 dependencies:
   flamingo:
     path: ../../flamingo
-  flamingo_annotation: ^1.0.0
+  flamingo_annotation: ^2.0.0
   flutter:
     sdk: flutter
 
@@ -18,3 +18,8 @@ dev_dependencies:
   flamingo_generator:
     path: ../
   pedantic_mono: ^1.39.0
+
+# Uses the annotations in this repository, like the packages above.
+dependency_overrides:
+  flamingo_annotation:
+    path: ../../flamingo_annotation

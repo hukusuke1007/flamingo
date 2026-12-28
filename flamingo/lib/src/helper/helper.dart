@@ -2,11 +2,13 @@ import 'dart:math';
 
 import '../../flamingo.dart';
 
+/// The functions which are used by the generated code.
 class Helper {
   const Helper._();
   static Map<String, dynamic> fromMap(Map<String, dynamic> map) =>
       Map<String, dynamic>.from(map);
 
+  /// Returns a random string of upper case letters and digits.
   static String randomString({int? length}) {
     const randomChars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
     const charsLength = randomChars.length;
@@ -148,23 +150,13 @@ class Helper {
     Map<String, dynamic> data,
     String key,
     StorageFile? storageFile, {
-    bool? isNullIgnore,
-    bool? isSetNull,
+    required bool isNullIgnore,
+    required bool isSetNull,
   }) {
-    if (storageFile != null) {
-      if (!storageFile.isDeleted) {
-        data[key] = storageFile.toJson();
-      } else {
-        data[key] = (isSetNull != null && isSetNull)
-            ? null
-            : FieldValue.delete();
-      }
-    } else {
-      if (isNullIgnore != null && !isNullIgnore) {
-        data[key] = (isSetNull != null && isSetNull)
-            ? null
-            : FieldValue.delete();
-      }
+    if (storageFile != null && !storageFile.isDeleted) {
+      data[key] = storageFile.toJson();
+    } else if (storageFile != null || !isNullIgnore) {
+      data[key] = isSetNull ? null : FieldValue.delete();
     }
   }
 
@@ -172,24 +164,16 @@ class Helper {
     Map<String, dynamic> data,
     String key,
     List<StorageFile>? storageFiles, {
-    bool? isNullIgnore,
-    bool? isSetNull,
+    required bool isNullIgnore,
+    required bool isSetNull,
   }) {
     if (storageFiles != null) {
-      if (storageFiles.isNotEmpty) {
-        data[key] = storageFiles
-            .where((d) => !d.isDeleted)
-            .map((d) => d.toJson())
-            .toList();
-      } else {
-        data[key] = storageFiles;
-      }
-    } else {
-      if (isNullIgnore != null && !isNullIgnore) {
-        data[key] = (isSetNull != null && isSetNull)
-            ? null
-            : FieldValue.delete();
-      }
+      data[key] = [
+        for (final file in storageFiles)
+          if (!file.isDeleted) file.toJson(),
+      ];
+    } else if (!isNullIgnore) {
+      data[key] = isSetNull ? null : FieldValue.delete();
     }
   }
 
@@ -226,64 +210,93 @@ class Helper {
     if (value == null) {
       return defaultValue;
     }
-    return _convertNumber<U>(value) as U;
+    return _converter<U>()(value);
   }
 
-  /// Converts between int and double if [U] is one of them or its nullable.
-  static dynamic _convertNumber<U>(dynamic value) {
-    if (value is double && <U>[] is List<int?>) {
-      return value.toInt();
+  /// Returns the function to cast to [U]. If [U] is int, double, DateTime or its
+  /// nullable, the value is converted because Firestore may return the other
+  /// type.
+  static U Function(dynamic value) _converter<U>() {
+    final type = <U>[];
+    if (type is List<int?>) {
+      return (dynamic value) => (value is double ? value.toInt() : value) as U;
     }
-    if (value is int && <U>[] is List<double?>) {
-      return value.toDouble();
+    if (type is List<double?>) {
+      return (dynamic value) => (value is int ? value.toDouble() : value) as U;
     }
-    return value;
+    if (type is List<DateTime?>) {
+      return (dynamic value) =>
+          (value is Timestamp ? value.toDate() : value) as U;
+    }
+    return (dynamic value) => value as U;
+  }
+
+  static Map<U, V> _convertMap<U, V>(Map<dynamic, dynamic> map) {
+    final convert = _converter<V>();
+    return {
+      for (final MapEntry(:key, :value) in map.entries)
+        key as U: convert(value),
+    };
   }
 
   static Map<U, V>? valueMapFromKey<U, V>(
     Map<String, dynamic> data,
     String key,
-  ) => isVal(data, key) && data[key] != null
-      ? Map<U, V>.from(Helper.fromMap(data[key] as Map<String, dynamic>))
-      : null;
+  ) => data[key] != null ? _convertMap<U, V>(data[key] as Map) : null;
 
   static List<U>? valueListFromKey<U>(Map<String, dynamic> data, String key) =>
-      data[key] != null
-      ? (data[key] as List)
-            .map((dynamic e) => _convertNumber<U>(e) as U)
-            .toList()
-      : null;
+      (data[key] as List?)?.map(_converter<U>()).toList();
 
   static List<Map<U, V>>? valueMapListFromKey<U, V>(
     Map<String, dynamic> data,
     String key,
-  ) => isVal(data, key) && data[key] != null
-      ? (data[key] as List)
-            .map((dynamic d) => Map<U, V>.from(d as Map))
-            .toList()
-      : null;
+  ) => (data[key] as List?)
+      ?.map((dynamic d) => _convertMap<U, V>(d as Map))
+      .toList();
 
   static Increment<U> valueFromIncrement<U extends num>(
     Map<String, dynamic> data,
     String key,
   ) => Increment(value: valueFromKey<U?>(data, key, defaultValue: null));
 
+  /// The default value of the generated `copyWith`, to distinguish the omitted
+  /// argument from null.
+  static const Object unspecified = _Unspecified();
+
+  /// Copies [value] and the maps and lists in it.
+  ///
+  /// The copy has the types which Firestore returns, `Map<String, dynamic>` and
+  /// `List<dynamic>`. Other values are not copied.
+  static dynamic copyValue(dynamic value) => switch (value) {
+    Map<String, dynamic>() => <String, dynamic>{
+      for (final MapEntry(:key, :value) in value.entries) key: copyValue(value),
+    },
+    Map() => <dynamic, dynamic>{
+      for (final MapEntry(:key, :value) in value.entries) key: copyValue(value),
+    },
+    List() => <dynamic>[for (final dynamic e in value) copyValue(e)],
+    _ => value,
+  };
+
+  /// Whether [data] has [key].
   static bool isVal(Map<String, dynamic> data, String key) =>
       data.containsKey(key);
 
+  /// Converts the map, which is the Timestamp returned by Cloud Functions, to
+  /// [Timestamp]. Returns null if the value is not a map.
   static Timestamp? timestampFromMap(dynamic data, String key) {
     // ignore: avoid_dynamic_calls
     if (data != null && data[key] is Map) {
-      final rawTimestamp = Map<String, dynamic>.from(
-        Helper.fromMap(
-          // ignore: avoid_dynamic_calls
-          data[key] as Map<String, dynamic>,
-        ),
-      );
+      // ignore: avoid_dynamic_calls
+      final rawTimestamp = data[key] as Map;
       final second = rawTimestamp['_seconds'] as int;
       final nanoseconds = rawTimestamp['_nanoseconds'] as int;
       return Timestamp(second, nanoseconds);
     }
     return null;
   }
+}
+
+class _Unspecified {
+  const _Unspecified();
 }

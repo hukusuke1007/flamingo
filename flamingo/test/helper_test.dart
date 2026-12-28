@@ -13,6 +13,41 @@ StorageFile _file(String name) =>
     StorageFile(name: name, path: 'path/$name', url: 'https://example.com');
 
 void main() {
+  test('Should convert Timestamp to DateTime', () {
+    final at = DateTime(2020);
+    final data = <String, dynamic>{
+      'at': Timestamp.fromDate(at),
+      'list': <Object?>[Timestamp.fromDate(at)],
+    };
+    expect(
+      Helper.valueFromKey<DateTime?>(data, 'at', defaultValue: null),
+      at,
+    );
+    expect(Helper.valueListFromKey<DateTime>(data, 'list'), [at]);
+    expect(
+      Helper.valueFromKey<Timestamp?>(data, 'at', defaultValue: null),
+      Timestamp.fromDate(at),
+    );
+  });
+
+  test('Should convert the values of maps between int and double', () {
+    final data = <String, dynamic>{
+      'map': <Object?, Object?>{'a': 1, 'b': 1.5},
+      'list': <Object?>[
+        <Object?, Object?>{'a': 1, 'b': 1.5},
+      ],
+    };
+    const doubles = <String, double>{'a': 1, 'b': 1.5};
+    expect(Helper.valueMapFromKey<String, double>(data, 'map'), doubles);
+    expect(Helper.valueMapListFromKey<String, double>(data, 'list'), [doubles]);
+    expect(
+      Helper.valueMapFromKey<String, int>(data, 'map'),
+      <String, int>{'a': 1, 'b': 1},
+    );
+    expect(Helper.valueMapFromKey<String, int>(data, 'none'), isNull);
+    expect(Helper.valueMapListFromKey<String, int>(data, 'none'), isNull);
+  });
+
   group('valueFromKey', () {
     test('Should return the default value if the value is missing or null', () {
       final data = <String, dynamic>{'null': null};
@@ -175,6 +210,26 @@ void main() {
       expect(Helper.timestampFromMap(data, 'timestamp'), isNull);
       expect(Helper.timestampFromMap(data, 'none'), isNull);
     });
+  });
+
+  test('copyValue should copy maps and lists in the value', () {
+    final value = <String, dynamic>{
+      'list': <dynamic>[
+        1,
+        <String, dynamic>{'key': 'value'},
+      ],
+      'at': Timestamp(1, 2),
+      'null': null,
+    };
+    final copy = Helper.copyValue(value) as Map<String, dynamic>;
+    expect(copy, value);
+    final list = copy['list'] as List<dynamic>;
+    (list.last as Map<String, dynamic>)['key'] = 'changed';
+    list.add(2);
+    expect(value['list'], [
+      1,
+      {'key': 'value'},
+    ]);
   });
 
   test('randomString should have the specified length', () {

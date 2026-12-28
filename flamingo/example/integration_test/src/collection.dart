@@ -225,6 +225,31 @@ void main() {
       expect(listener.hasMore, isFalse);
     });
 
+    test('Should load only one page if loadMore is repeated', () async {
+      final collectionRef = createCollection();
+      await _saveUsers(collectionRef, 7);
+      final listener = createListener(
+        collectionRef,
+        initialLimit: 2,
+        pagingLimit: 2,
+      )..fetch();
+      await expectLater(listener.data, emitsThrough(_hasNames(_names(0, 2))));
+      listener
+        ..loadMore()
+        ..loadMore();
+      await expectLater(listener.data, emitsThrough(_hasNames(_names(0, 4))));
+      await pumpEventQueue();
+      expect(listener.count, 4);
+    });
+
+    test('Should add the error of Firestore to data', () async {
+      final listener = createListener(deniedCollection)..fetch();
+      await expectLater(
+        listener.data,
+        emitsInOrder(<Object>[isEmpty, emitsError(isPermissionDenied)]),
+      );
+    });
+
     test('Should close the streams by dispose', () async {
       final listener = CollectionPagingListener<User>(
         query: createCollection().orderBy('name'),

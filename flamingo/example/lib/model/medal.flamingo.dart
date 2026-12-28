@@ -33,3 +33,16 @@ Map<String, dynamic> _$toData(Medal doc) {
 void _$fromData(Medal doc, Map<String, dynamic> data) {
   doc.name = Helper.valueFromKey<String?>(data, 'name', defaultValue: null);
 }
+
+extension MedalCopyWithExtension on Medal {
+  /// Returns the copy with the specified values. Null can be specified to clear
+  /// the value.
+  ///
+  /// Changing the copy does not affect the original, because the lists, the
+  /// maps and the models in it are also copied.
+  Medal Function({String? name}) get copyWith =>
+      ({Object? name = Helper.unspecified}) => Medal()
+        ..name = identical(name, Helper.unspecified)
+            ? this.name
+            : name as String?;
+}

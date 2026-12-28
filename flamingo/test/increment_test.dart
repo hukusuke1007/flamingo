@@ -47,6 +47,16 @@ void main() {
       expect(count.isClearValue, isFalse);
     });
 
+    test('copy should not be affected by the original', () {
+      final increment = Increment<int>(value: 1, incrementValue: 2)
+        ..isClearValue = true;
+      final copy = increment.copy();
+      increment.onRefresh();
+      expect(copy.value, 1);
+      expect(copy.incrementValue, 2);
+      expect(copy.isClearValue, isTrue);
+    });
+
     test('toData should return FieldValue unless the value is cleared', () {
       final count = Increment<int>();
       expect(count.toData(1, fieldName: 'count')['count'], isA<FieldValue>());

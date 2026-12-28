@@ -2,11 +2,10 @@ import 'dart:async';
 
 import 'package:flamingo/flamingo.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pull_to_refresh_flutter3/pull_to_refresh_flutter3.dart';
 
 import 'model/user.dart';
+import 'pull_to_refresh.dart';
 import 'user_tile.dart';
-import 'widgets.dart';
 
 class CollectionPagingListenerStreamBuilderPage extends StatefulWidget {
   const CollectionPagingListenerStreamBuilderPage({super.key});
@@ -18,7 +17,6 @@ class CollectionPagingListenerStreamBuilderPage extends StatefulWidget {
 
 class _CollectionPagingListenerStreamBuilderPageState
     extends State<CollectionPagingListenerStreamBuilderPage> {
-  final _refreshController = RefreshController();
   final _collectionPagingListener = CollectionPagingListener<User>(
     query: User().collectionRef.orderBy('updatedAt', descending: true),
     initialLimit: 20,
@@ -35,7 +33,6 @@ class _CollectionPagingListenerStreamBuilderPageState
   @override
   void dispose() {
     unawaited(_collectionPagingListener.dispose());
-    _refreshController.dispose();
     super.dispose();
   }
 
@@ -44,24 +41,23 @@ class _CollectionPagingListenerStreamBuilderPageState
     stream: _collectionPagingListener.data,
     initialData: const [],
     builder: (context, snapshot) {
-      final items = snapshot.requireData;
+      final items = snapshot.data ?? const [];
       return Scaffold(
         appBar: AppBar(
           title: Text('StreamBuilder (${items.length})'),
         ),
-        body: PagingView(
-          controller: _refreshController,
-          onRefresh: _refreshController.refreshCompleted,
-          onLoading: () {
-            _collectionPagingListener.loadMore();
-            _refreshController.loadComplete();
-          },
-          child: ListView.builder(
-            itemCount: items.length,
-            itemBuilder: (context, index) =>
-                UserTile(index: index, user: items[index]),
-          ),
-        ),
+        body: snapshot.hasError
+            ? Center(child: Text('${snapshot.error}'))
+            : PullToRefresh(
+                onLoadMore: () async => _collectionPagingListener.loadMore(),
+                slivers: [
+                  SliverList.builder(
+                    itemCount: items.length,
+                    itemBuilder: (context, index) =>
+                        UserTile(index: index, user: items[index]),
+                  ),
+                ],
+              ),
         floatingActionButton: const AddUserButton(),
       );
     },

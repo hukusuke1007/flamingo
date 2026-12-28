@@ -4,68 +4,36 @@ import 'package:analyzer/dart/element/element.dart';
 import 'package:analyzer/dart/element/nullability_suffix.dart';
 import 'package:analyzer/dart/element/type.dart';
 import 'package:build/build.dart';
-import 'package:flamingo_annotation/flamingo_annotation.dart' as annotation;
 import 'package:source_gen/source_gen.dart';
+
+import 'annotated_field.dart';
+import 'copy_with_code.dart';
 
 class FieldValueGenerator extends Generator {
   const FieldValueGenerator();
 
-  static const _annotationPackage = 'flamingo_annotation';
-  static const _fieldChecker = TypeChecker.typeNamed(
-    annotation.Field,
-    inPackage: _annotationPackage,
-  );
-  static const _modelFieldChecker = TypeChecker.typeNamed(
-    annotation.ModelField,
-    inPackage: _annotationPackage,
-  );
-  static const _storageFieldChecker = TypeChecker.typeNamed(
-    annotation.StorageField,
-    inPackage: _annotationPackage,
-  );
-  static const _subCollectionChecker = TypeChecker.typeNamed(
-    annotation.SubCollection,
-    inPackage: _annotationPackage,
-  );
-
-  /// The classes which can be converted by the generated code.
-  static const _flamingoClassChecker = TypeChecker.any([
-    TypeChecker.typeNamedLiterally('Document', inPackage: 'flamingo'),
-    TypeChecker.typeNamedLiterally('Model', inPackage: 'flamingo'),
-  ]);
-
   @override
   Future<String> generate(LibraryReader library, BuildStep buildStep) async {
     final values = StringBuffer();
-    final hasPart = _hasPart(library.element);
+    final hasPart = hasGeneratedPart(library.element);
     for (final element in library.classes) {
-      final fields = _AnnotatedFields(
-        fields: element.annotatedWith(_fieldChecker),
-        models: element.annotatedWith(_modelFieldChecker),
-        storages: element.annotatedWith(_storageFieldChecker),
-        subCollections: element.annotatedWith(_subCollectionChecker),
-      );
+      final fields = AnnotatedFields.of(element);
       // A class without annotated fields is generated only if the library uses
       // the generated file. Otherwise build_runner warns that the part directive
       // is missing in every file which has a class.
       if (fields.all.isNotEmpty ||
-          (hasPart && _flamingoClassChecker.isAssignableFrom(element))) {
-        values.writeln(await _code(element, fields, buildStep.resolver));
+          (hasPart && flamingoClassChecker.isAssignableFrom(element))) {
+        values
+          ..writeln(await _code(element, fields, buildStep.resolver))
+          ..writeln(copyWithCode(element));
       }
     }
     return values.toString();
   }
 
-  bool _hasPart(LibraryElement library) =>
-      library.firstFragment.partIncludes.any((part) {
-        final uri = part.uri;
-        return uri is DirectiveUriWithRelativeUriString &&
-            uri.relativeUriString.endsWith('.flamingo.dart');
-      });
-
   Future<String> _code(
     ClassElement class$,
-    _AnnotatedFields fields,
+    AnnotatedFields fields,
     Resolver resolver,
   ) async {
     final loads = StringBuffer();
@@ -108,7 +76,7 @@ class FieldValueGenerator extends Generator {
   }
 
   /// An enum without values can't be compiled.
-  String _keyEnum(ClassElement class$, List<_AnnotatedField> fields) {
+  String _keyEnum(ClassElement class$, List<AnnotatedField> fields) {
     if (fields.isEmpty) {
       return '';
     }
@@ -122,23 +90,22 @@ class FieldValueGenerator extends Generator {
     extension ${enumName}Extension on $enumName {
       String get value {
         switch (this) {
-          ${fields.map((f) => "case $enumName.${f.name}: return '${f.name}';").join('\n')}
+          ${fields.map((f) => "case $enumName.${f.name}: return '${f.key}';").join('\n')}
         }
       }
     }
     ''';
   }
 
-  /// The value for the field which can't be null when there is no data.
+  /// The value of the field when there is no data.
   ///
-  /// It is the initial value of the field such as `bool isValue = false;`. The
-  /// current value is kept if the field is initialized by the constructor, or if
-  /// the initial value can't be used outside of the class.
-  /// Returns null if the field can be null.
-  Future<String?> _defaultValue(_AnnotatedField f, Resolver resolver) async {
-    if (f.type is DynamicType ||
-        f.type.nullabilitySuffix == NullabilitySuffix.question) {
-      return null;
+  /// It is null if the field can be null. Otherwise it is the initial value of
+  /// the field such as `bool isValue = false;`.
+  /// Returns null to keep the current value, if the field is initialized by the
+  /// constructor, or if the initial value can't be used outside of the class.
+  Future<String?> _defaultValue(AnnotatedField f, Resolver resolver) async {
+    if (f.isNullable) {
+      return 'null';
     }
     final node = await resolver.astNodeFor(
       f.element.firstFragment,
@@ -151,11 +118,11 @@ class FieldValueGenerator extends Generator {
         return node.initializer!.toSource();
       }
     }
-    return 'doc.${f.name}';
+    return null;
   }
 
   /// For save
-  String _fieldForSave(_AnnotatedField f) {
+  String _fieldForSave(AnnotatedField f) {
     if (f.isIncrement) {
       return "Helper.writeIncrement(data, doc.${f.name}, '${f.name}');";
     }
@@ -163,50 +130,66 @@ class FieldValueGenerator extends Generator {
     return "Helper.$method(data, '${f.name}', doc.${f.name});";
   }
 
-  String _modelFieldForSave(_AnnotatedField f) {
+  String _modelFieldForSave(AnnotatedField f) {
     final method = f.type.isDartCoreList ? 'writeModelList' : 'writeModel';
     final suffix = f.isWriteNotNull ? 'NotNull' : '';
     return "Helper.$method$suffix(data, '${f.name}', doc.${f.name});";
   }
 
-  String _storageFieldForSave(_AnnotatedField f) {
+  String _storageFieldForSave(AnnotatedField f) {
     final method = f.type.isDartCoreList ? 'writeStorageList' : 'writeStorage';
     final suffix = f.isWriteNotNull ? 'NotNull' : '';
     final isSetNull = f.annotation.read('isSetNull').boolValue;
-    return "Helper.$method$suffix(data, '${f.folderName}', doc.${f.name}, "
+    return "Helper.$method$suffix(data, '${f.key}', doc.${f.name}, "
         'isSetNull: $isSetNull);';
   }
 
   /// For load
-  String _fieldForLoad(_AnnotatedField f, String? defaultValue) {
+  String _fieldForLoad(AnnotatedField f, String? defaultValue) {
     final type = f.type;
-    final key = "'${f.name}'";
-    final orDefault = _orDefault(defaultValue);
+    final key = "'${f.key}'";
     if (f.isIncrement) {
       final valueType = f.typeArguments.first.getDisplayString();
       return 'doc.${f.name} = '
           'Helper.valueFromIncrement<$valueType>(data, $key);';
     }
-    if (type.isDartCoreList) {
+    if (_isNested(type)) {
+      final value = _convert(type, 'data[$key]', isNotNull: true);
+      return defaultValue != null
+          ? 'doc.${f.name} = data[$key] != null ? $value : $defaultValue;'
+          : 'if (data[$key] != null) { doc.${f.name} = $value; }';
+    }
+    if (type.isDartCoreList || type.isDartCoreSet || type.isDartCoreIterable) {
       final valueType = f.typeArguments.first;
-      if (valueType.isDartCoreMap) {
-        return 'doc.${f.name} = Helper.valueMapListFromKey'
-            '<${_mapTypes(valueType)}>(data, $key)$orDefault;';
-      }
-      return 'doc.${f.name} = Helper.valueListFromKey'
-          '<${valueType.getDisplayString()}>(data, $key)$orDefault;';
+      final list = valueType.isDartCoreMap
+          ? 'Helper.valueMapListFromKey<${_mapTypes(valueType)}>(data, $key)'
+          : 'Helper.valueListFromKey<${valueType.getDisplayString()}>'
+                '(data, $key)';
+      final value = type.isDartCoreSet ? '$list?.toSet()' : list;
+      return _assign(f, value, defaultValue);
     }
     if (type.isDartCoreMap) {
-      return 'doc.${f.name} = Helper.valueMapFromKey'
-          '<${_mapTypes(type)}>(data, $key)$orDefault;';
+      final value = 'Helper.valueMapFromKey<${_mapTypes(type)}>(data, $key)';
+      return _assign(f, value, defaultValue);
+    }
+    if (defaultValue == null) {
+      final nullableType = '${type.getDisplayString()}?';
+      return _assign(
+        f,
+        type.element?.name == 'Timestamp'
+            ? 'data[$key] is Map ? Helper.timestampFromMap(data, $key) : '
+                  '${_valueFromKey(nullableType, key, 'null')}'
+            : _valueFromKey(nullableType, key, 'null'),
+        null,
+      );
     }
     final value =
-        'doc.${f.name} = Helper.valueFromKey'
-        '<${type.getDisplayString()}>(data, $key, defaultValue: $defaultValue);';
+        'doc.${f.name} = '
+        '${_valueFromKey(type.getDisplayString(), key, defaultValue)};';
     if (type.element?.name == 'Timestamp') {
       return '''
       if (data[$key] is Map) {
-        doc.${f.name} = Helper.timestampFromMap(data, $key)$orDefault;
+        ${_assign(f, 'Helper.timestampFromMap(data, $key)', defaultValue)}
       } else {
         $value
       }
@@ -215,93 +198,99 @@ class FieldValueGenerator extends Generator {
     return value;
   }
 
-  String _modelFieldForLoad(_AnnotatedField f, String? defaultValue) {
+  String _modelFieldForLoad(AnnotatedField f, String? defaultValue) {
     final local = '${f.name}Value';
-    if (f.type.isDartCoreList) {
-      final modelType = f.typeArguments.first.element!.name;
-      return '''
-      final $local = Helper.valueMapListFromKey<String, dynamic>(data, '${f.name}');
-      if ($local != null) {
-        doc.${f.name} = $local.map((d) => $modelType(values: d)).toList();
-      } else {
-        doc.${f.name} = $defaultValue;
-      }
-      ''';
-    }
+    final isList = f.type.isDartCoreList;
+    final modelType = (isList ? f.typeArguments.first : f.type).element!.name;
+    final method = isList ? 'valueMapListFromKey' : 'valueMapFromKey';
+    final value = isList
+        ? '$local.map((d) => $modelType(values: d)).toList()'
+        : '$modelType(values: $local)';
+    final orDefault = defaultValue != null
+        ? 'else { doc.${f.name} = $defaultValue; }'
+        : '';
     return '''
-    final $local = Helper.valueMapFromKey<String, dynamic>(data, '${f.name}');
+    final $local = Helper.$method<String, dynamic>(data, '${f.key}');
     if ($local != null) {
-      doc.${f.name} = ${f.type.element!.name}(values: $local);
-    } else {
-      doc.${f.name} = $defaultValue;
-    }
+      doc.${f.name} = $value;
+    } $orDefault
     ''';
   }
 
-  String _storageFieldForLoad(_AnnotatedField f, String? defaultValue) {
+  String _storageFieldForLoad(AnnotatedField f, String? defaultValue) {
     final method = f.type.isDartCoreList ? 'storageFiles' : 'storageFile';
-    return "doc.${f.name} = Helper.$method(data, '${f.folderName}')"
-        '${_orDefault(defaultValue)};';
+    return _assign(f, "Helper.$method(data, '${f.key}')", defaultValue);
   }
 
-  String _orDefault(String? defaultValue) =>
-      defaultValue != null ? ' ?? $defaultValue' : '';
+  String _valueFromKey(String type, String key, String defaultValue) =>
+      'Helper.valueFromKey<$type>(data, $key, defaultValue: $defaultValue)';
+
+  /// Assigns [value] which is null when there is no data.
+  String _assign(AnnotatedField f, String value, String? defaultValue) =>
+      switch (defaultValue) {
+        null => "if (data['${f.key}'] != null) { doc.${f.name} = ($value)!; }",
+        'null' => 'doc.${f.name} = $value;',
+        _ => 'doc.${f.name} = $value ?? $defaultValue;',
+      };
 
   String _mapTypes(DartType type) => (type as InterfaceType).typeArguments
       .map((type) => type.getDisplayString())
       .join(', ');
-}
 
-class _AnnotatedFields {
-  const _AnnotatedFields({
-    required this.fields,
-    required this.models,
-    required this.storages,
-    required this.subCollections,
-  });
-
-  final List<_AnnotatedField> fields;
-  final List<_AnnotatedField> models;
-  final List<_AnnotatedField> storages;
-  final List<_AnnotatedField> subCollections;
-
-  List<_AnnotatedField> get all => [
-    ...fields,
-    ...models,
-    ...storages,
-    ...subCollections,
-  ];
-}
-
-class _AnnotatedField {
-  const _AnnotatedField(this.element, this.annotation);
-
-  final FieldElement element;
-  final ConstantReader annotation;
-
-  String get name => element.name!;
-
-  DartType get type => element.type;
-
-  List<DartType> get typeArguments => (type as InterfaceType).typeArguments;
-
-  bool get isIncrement => type.element?.name == 'Increment';
-
-  bool get isWriteNotNull => annotation.read('isWriteNotNull').boolValue;
-
-  /// For StorageField
-  String get folderName {
-    final folderName = annotation.read('folderName');
-    return folderName.isNull ? name : folderName.stringValue;
+  /// Whether the elements of [type] can't be converted by Helper, such as
+  /// `Map<String, List<int>>`.
+  bool _isNested(DartType type) {
+    if (!isCollection(type)) {
+      return false;
+    }
+    final element = (type as InterfaceType).typeArguments.last;
+    // Helper supports `List<Map<K, V>>`.
+    final isMapInList = !type.isDartCoreMap && element.isDartCoreMap;
+    return isMapInList
+        ? _isNested(element)
+        : isCollection(element) && !_isRaw(element);
   }
-}
 
-extension on ClassElement {
-  List<_AnnotatedField> annotatedWith(TypeChecker checker) => [
-    for (final field in fields)
-      if (checker.firstAnnotationOf(field) case final annotation?)
-        _AnnotatedField(field, ConstantReader(annotation)),
-  ];
+  /// The type of the collection which is returned by Firestore.
+  bool _isRaw(DartType type) => const {
+    'List<dynamic>',
+    'Iterable<dynamic>',
+    'Map<String, dynamic>',
+  }.contains(type.getDisplayString().replaceAll('?', ''));
+
+  /// The code to convert [value], which is dynamic, to [type].
+  String _convert(
+    DartType type,
+    String value, {
+    bool isNotNull = false,
+    int depth = 0,
+  }) {
+    final isNullable =
+        !isNotNull && type.nullabilitySuffix == NullabilitySuffix.question;
+    if (isCollection(type)) {
+      final [...keyTypes, elementType] = (type as InterfaceType).typeArguments;
+      final element = _convert(elementType, 'e$depth', depth: depth + 1);
+      final code = switch (keyTypes) {
+        [final keyType] =>
+          '{for (final MapEntry(key: k$depth, value: e$depth) '
+              'in ($value as Map<dynamic, dynamic>).entries) '
+              'k$depth as ${keyType.getDisplayString()}: $element}',
+        _ when type.isDartCoreSet =>
+          '{for (final dynamic e$depth in $value as List<dynamic>) $element}',
+        _ =>
+          '[for (final dynamic e$depth in $value as List<dynamic>) $element]',
+      };
+      return isNullable ? '$value == null ? null : $code' : code;
+    }
+    final suffix = isNullable ? '?' : '';
+    return switch (type.element?.name) {
+      _ when type.isDartCoreInt => '($value as num$suffix)$suffix.toInt()',
+      _ when type.isDartCoreDouble =>
+        '($value as num$suffix)$suffix.toDouble()',
+      'DateTime' => '($value as Timestamp$suffix)$suffix.toDate()',
+      _ => '$value as ${type.getDisplayString()}',
+    };
+  }
 }
 
 /// Finds the members which are accessed without the class name, such as

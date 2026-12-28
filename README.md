@@ -140,6 +140,45 @@ bool isEnabled = false;
 List<String> tags = [];
 ```
 
+#### Collection name
+
+The class name in lower case is the collection name by default. The class name is changed by the release build for web and `--obfuscate`, so override `modelName` for them. Otherwise `UnsupportedError` is thrown.
+
+```dart
+class User extends Document<User> {
+  @override
+  String get modelName => 'user';
+  ...
+}
+```
+
+`Document.path<User>()` does not use `modelName`. Use `User().collectionPath` instead.
+
+#### Copy the model without changing the original
+
+`copyWith` is generated for each model.
+
+```dart
+final user = User()
+  ..name = 'hoge';
+
+final copy = user.copyWith(name: 'fuga');
+print(user.name); // hoge
+print(copy.name); // fuga
+print(copy.id == user.id); // true
+
+// Null clears the value.
+final cleared = user.copyWith(name: null);
+```
+
+Lists, maps, sets, `Model`, `Increment` and `StorageFile` in the model are also copied, so changing them in the copy does not affect the original. The copy refers to the same document, and also has the fields without the annotation except `late` fields.
+
+`copyWith` is not generated in the following cases. Execute `dart run build_runner build --verbose` to see the reason.
+
+- The class is abstract or generic.
+- The unnamed constructor has a required parameter other than the fields (`this.name`), `id`, `documentPath`, `collectionPath` and `collectionRef`.
+- `Model` of `@ModelField()` does not have the generated `copyWith`, or it is not imported. If you use `show`, add the extension such as `show Address, AddressCopyWithExtension`.
+
 #### [Option] build.yaml
 
 If you set build.yaml in the root of the project, the automatic generation will be faster.
@@ -196,6 +235,8 @@ await batch.commit();
 ```
 
 `createdAt` and `updatedAt` are set automatically. When a document which already has `createdAt` is saved again, `createdAt` is kept and only `updatedAt` is changed.
+
+`save` merges the data into the existing document. The fields which are not written, such as null of `isWriteNotNull: true`, and the keys which are removed from a map remain in Firestore. Use `update` to replace the whole map.
 
 If save a document, please check firestore console.
 
@@ -343,6 +384,10 @@ collectionPagingListener.loadMore();
 // Dispose.
 await collectionPagingListener.dispose();
 ```
+
+The error of Firestore, such as `permission-denied`, and the error of `decode` are added to `data`. Use `onError` of `listen` to handle them.
+
+`loadMore` is ignored while the previous page is loading. All documents are notified as `added` in `docChanges` again after `loadMore`.
 
 [sample code](https://github.com/hukusuke1007/flamingo/blob/master/flamingo/example/lib/collection_paging_listener_page.dart)
 
@@ -833,6 +878,10 @@ card.point.incrementValue = 1;
 print(card.point.promisedValue); // card.point.value + 1
 await documentAccessor.update(card);
 ```
+
+Do not save or update the same instance again before the previous one is completed. The increment is added twice, because `incrementValue` is cleared in `onCompleted`.
+
+`Increment` in `Model` is not supported by `update`, because the whole map is replaced. Use it in `Document`.
 
 Or can be use with increment method of DocumentAccessor.
 

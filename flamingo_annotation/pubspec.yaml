@@ -1,13 +1,11 @@
 name: flamingo_annotation
-description: Automatically generate code for converting flamingo JSON by annotating Dart classes.
-version: 1.0.0
-homepage: https://github.com/hukusuke1007/flamingo
+description: Annotations of flamingo_generator, which generates the code to convert and copy the Firestore models of flamingo.
+version: 2.0.0
+repository: https://github.com/hukusuke1007/flamingo
 
 environment:
-  sdk: '>=2.18.0 <3.0.0'
-
-dependencies:
-  # nothing
+  sdk: ^3.12.0
 
 dev_dependencies:
-  # nothing
+  pedantic_mono: ^1.39.0
+  test: ^1.26.0

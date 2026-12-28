@@ -35,3 +35,18 @@ Map<String, dynamic> _$toData(Ranking doc) {
 void _$fromData(Ranking doc, Map<String, dynamic> data) {
   doc.title = Helper.valueFromKey<String?>(data, 'title', defaultValue: null);
 }
+
+extension RankingCopyWithExtension on Ranking {
+  /// Returns the copy with the specified values. Null can be specified to clear
+  /// the value.
+  ///
+  /// Changing the copy does not affect the original, because the lists, the
+  /// maps and the models in it are also copied.
+  Ranking Function({String? title}) get copyWith =>
+      ({Object? title = Helper.unspecified}) =>
+          Ranking(id: this.id, collectionRef: this.collectionRef)
+            ..copyMetadata(this)
+            ..title = identical(title, Helper.unspecified)
+                ? this.title
+                : title as String?;
+}

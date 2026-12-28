@@ -37,3 +37,23 @@ void _$fromData(Count doc, Map<String, dynamic> data) {
   doc.userId = Helper.valueFromKey<String?>(data, 'userId', defaultValue: null);
   doc.count = Helper.valueFromKey<int?>(data, 'count', defaultValue: null);
 }
+
+extension CountCopyWithExtension on Count {
+  /// Returns the copy with the specified values. Null can be specified to clear
+  /// the value.
+  ///
+  /// Changing the copy does not affect the original, because the lists, the
+  /// maps and the models in it are also copied.
+  Count Function({String? userId, int? count}) get copyWith =>
+      ({
+        Object? userId = Helper.unspecified,
+        Object? count = Helper.unspecified,
+      }) => Count(id: this.id, collectionRef: this.collectionRef)
+        ..copyMetadata(this)
+        ..userId = identical(userId, Helper.unspecified)
+            ? this.userId
+            : userId as String?
+        ..count = identical(count, Helper.unspecified)
+            ? this.count
+            : count as int?;
+}

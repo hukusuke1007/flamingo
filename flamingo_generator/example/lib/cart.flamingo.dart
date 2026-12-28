@@ -58,3 +58,41 @@ void _$fromData(Cart doc, Map<String, dynamic> data) {
 
   doc.isItem = Helper.valueFromKey<bool>(data, 'isItem', defaultValue: true);
 }
+
+extension CartCopyWithExtension on Cart {
+  /// Returns the copy with the specified values. Null can be specified to clear
+  /// the value.
+  ///
+  /// Changing the copy does not affect the original, because the lists, the
+  /// maps and the models in it are also copied.
+  Cart Function({
+    String? itemA,
+    int? itemB,
+    double? itemC,
+    Timestamp? itemAt,
+    bool isItem,
+  })
+  get copyWith =>
+      ({
+        Object? itemA = Helper.unspecified,
+        Object? itemB = Helper.unspecified,
+        Object? itemC = Helper.unspecified,
+        Object? itemAt = Helper.unspecified,
+        Object? isItem = Helper.unspecified,
+      }) => Cart()
+        ..itemA = identical(itemA, Helper.unspecified)
+            ? this.itemA
+            : itemA as String?
+        ..itemB = identical(itemB, Helper.unspecified)
+            ? this.itemB
+            : itemB as int?
+        ..itemC = identical(itemC, Helper.unspecified)
+            ? this.itemC
+            : itemC as double?
+        ..itemAt = identical(itemAt, Helper.unspecified)
+            ? this.itemAt
+            : itemAt as Timestamp?
+        ..isItem = identical(isItem, Helper.unspecified)
+            ? this.isItem
+            : isItem as bool;
+}

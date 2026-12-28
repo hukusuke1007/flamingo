@@ -2,7 +2,12 @@ import 'dart:async';
 
 import '../flamingo.dart';
 
+/// The interface of [DocumentAccessor].
 abstract class DocumentAccessorRepository {
+  /// Creates or merges the document.
+  ///
+  /// The fields which [Document.toData] does not have remain in Firestore. See
+  /// [Batch.save].
   Future<void> save<T extends Document<T>>(Document<T> document);
 
   /// Adds [value] to the field, and returns [entity] after the increment.
@@ -12,15 +17,34 @@ abstract class DocumentAccessorRepository {
     num value,
     required String fieldName,
   });
+
+  /// Updates the fields of [Document.toData].
+  ///
+  /// This throws an error if the document does not exist.
   Future<void> update<T extends Document<T>>(Document<T> document);
+
+  /// Deletes the document. The sub collections are not deleted.
   Future<void> delete<T extends Document<T>>(Document<T> document);
+
+  /// Loads the data into [document], and returns it.
+  ///
+  /// Returns null if the document does not exist. [fromCache] is called with the
+  /// cache, or null if it is not cached, before loading from [source].
   Future<T?> load<T extends Document<T>>(
     Document<T> document, {
     Source source = Source.serverAndCache,
     void Function(T?)? fromCache,
   });
+
+  /// Loads from the cache, or from the server if it is not cached.
   Future<T?> loadCache<T extends Document<T>>(Document<T> document);
+
+  /// Loads from the cache. Returns null if it is not cached.
   Future<T?> loadCacheOnly<T extends Document<T>>(Document<T> document);
+
+  /// Creates or merges [values].
+  ///
+  /// The timestamps are added if [isTimestamp] is true.
   Future<void> saveRaw(
     Map<String, dynamic> values,
     DocumentReference reference, {
@@ -28,15 +52,22 @@ abstract class DocumentAccessorRepository {
     String createdFieldValueKey = documentCreatedAtKey,
     String updatedFieldValueKey = documentUpdatedAtKey,
   });
+
+  /// Updates the fields of [values].
+  ///
+  /// The timestamp is added if [isTimestamp] is true.
   Future<void> updateRaw(
     Map<String, dynamic> values,
     DocumentReference reference, {
     bool isTimestamp = false,
     String updatedFieldValueKey = documentUpdatedAtKey,
   });
+
+  /// Deletes the document of [reference].
   Future<void> deleteWithReference(DocumentReference reference);
 }
 
+/// Loads and writes a [Document]. Use [Batch] to write two or more documents.
 class DocumentAccessor implements DocumentAccessorRepository {
   @override
   Future<void> save<T extends Document<T>>(Document<T> document) async {
@@ -51,18 +82,22 @@ class DocumentAccessor implements DocumentAccessorRepository {
     num value = 1,
     required String fieldName,
     bool? isClear,
+    String updatedFieldValueKey = documentUpdatedAtKey,
   }) async {
     final isDouble = entity is Increment<double>;
     final updateValue = isClear ?? false ? (isDouble ? 0.0 : 0) : value;
+    // Cast before the commit, not to write a value which [T] can't have.
+    final sum = isClear ?? false ? 0 : (entity.value ?? 0) + value;
+    final result = Increment<T>(value: (isDouble ? sum.toDouble() : sum) as T);
     final batch = Batch()
       ..updateRaw(
         entity.toData(updateValue, fieldName: fieldName, isClear: isClear),
         reference,
         isTimestamp: true,
+        updatedFieldValueKey: updatedFieldValueKey,
       );
     await batch.commit();
-    final result = isClear ?? false ? 0 : (entity.value ?? 0) + value;
-    return Increment<T>(value: (isDouble ? result.toDouble() : result) as T);
+    return result;
   }
 
   @override
@@ -84,45 +119,28 @@ class DocumentAccessor implements DocumentAccessorRepository {
     void Function(T?)? fromCache,
   }) async {
     if (fromCache != null) {
-      try {
-        final cache = await _load(document, Source.cache);
-        fromCache(cache != null ? cache as T : null);
-      } on Exception catch (_) {
-        fromCache(null);
-      }
+      fromCache(await loadCacheOnly(document));
     }
-    final document0 = await _load(document, source);
-    return document0 != null ? document0 as T : null;
+    return await _load(document, source);
   }
 
   @override
   Future<T?> loadCache<T extends Document<T>>(Document<T> document) async {
-    try {
-      final cache = await _load<T>(document, Source.cache);
-      if (cache != null) {
-        return cache as T;
-      }
-    } on Exception catch (_) {
-      // nothing
-    }
-    final document0 = await _load<T>(document, Source.serverAndCache);
-    return document0 != null ? document0 as T : null;
+    return await loadCacheOnly(document) ??
+        await _load(document, Source.serverAndCache);
   }
 
   @override
   Future<T?> loadCacheOnly<T extends Document<T>>(Document<T> document) async {
     try {
-      final cache = await _load<T>(document, Source.cache);
-      if (cache != null) {
-        return cache as T;
-      }
+      return await _load(document, Source.cache);
     } on Exception catch (_) {
-      // nothing
+      // The document is not cached.
+      return null;
     }
-    return null;
   }
 
-  Future<Document<T>?> _load<T extends Document<T>>(
+  Future<T?> _load<T extends Document<T>>(
     Document<T> document,
     Source source,
   ) async {
@@ -131,7 +149,7 @@ class DocumentAccessor implements DocumentAccessorRepository {
     );
     if (documentSnapshot.exists) {
       document.setSnapshot(documentSnapshot);
-      return document;
+      return document as T;
     }
     return null;
   }
@@ -144,13 +162,14 @@ class DocumentAccessor implements DocumentAccessorRepository {
     String createdFieldValueKey = documentCreatedAtKey,
     String updatedFieldValueKey = documentUpdatedAtKey,
   }) async {
-    final data = values;
-    final nowAt = Timestamp.now();
-    if (isTimestamp) {
-      data[createdFieldValueKey] = nowAt;
-      data[updatedFieldValueKey] = nowAt;
-    }
-    final batch = Batch()..saveRaw(values, reference);
+    final batch = Batch()
+      ..saveRaw(
+        values,
+        reference,
+        isTimestamp: isTimestamp,
+        createdFieldValueKey: createdFieldValueKey,
+        updatedFieldValueKey: updatedFieldValueKey,
+      );
     await batch.commit();
   }
 
@@ -161,12 +180,13 @@ class DocumentAccessor implements DocumentAccessorRepository {
     bool isTimestamp = false,
     String updatedFieldValueKey = documentUpdatedAtKey,
   }) async {
-    final data = values;
-    final nowAt = Timestamp.now();
-    if (isTimestamp) {
-      data[updatedFieldValueKey] = nowAt;
-    }
-    final batch = Batch()..updateRaw(values, reference);
+    final batch = Batch()
+      ..updateRaw(
+        values,
+        reference,
+        isTimestamp: isTimestamp,
+        updatedFieldValueKey: updatedFieldValueKey,
+      );
     await batch.commit();
   }
 

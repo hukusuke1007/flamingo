@@ -140,6 +140,45 @@ bool isEnabled = false;
 List<String> tags = [];
 ```
 
+#### コレクション名
+
+コレクション名は、デフォルトではクラス名を小文字にしたものになります。Webのリリースビルドと `--obfuscate` ではクラス名が変わるため、これらを使う場合は `modelName` をoverrideしてください。overrideしていない場合は `UnsupportedError` になります。
+
+```dart
+class User extends Document<User> {
+  @override
+  String get modelName => 'user';
+  ...
+}
+```
+
+`Document.path<User>()` は `modelName` を参照しません。代わりに `User().collectionPath` を使ってください。
+
+#### 元のモデルを変更せずにコピーする
+
+モデルごとに `copyWith` が自動生成されます。
+
+```dart
+final user = User()
+  ..name = 'hoge';
+
+final copy = user.copyWith(name: 'fuga');
+print(user.name); // hoge
+print(copy.name); // fuga
+print(copy.id == user.id); // true
+
+// nullを渡すと値を消せます。
+final cleared = user.copyWith(name: null);
+```
+
+モデルが持つList、Map、Set、`Model`、`Increment`、`StorageFile` もコピーされるため、コピー先を変更しても元のモデルには影響しません。コピーは同じドキュメントを参照します。アノテーションのないフィールドも、`late` のものを除いてコピーされます。
+
+次の場合、`copyWith` は生成されません。理由は `dart run build_runner build --verbose` で確認できます。
+
+- 抽象クラス、または型引数を持つクラス
+- 名前なしコンストラクタに、フィールド（`this.name`）、`id`、`documentPath`、`collectionPath`、`collectionRef` 以外の必須引数がある
+- `@ModelField()` の `Model` に自動生成された `copyWith` がない、またはimportされていない。`show` を使う場合は `show Address, AddressCopyWithExtension` のように拡張も指定してください
+
 #### [Option] build.yaml
 
 build.yaml をプロジェクトのrootに設置すると、自動生成対象のディレクトリを指定できるようになるため自動生成が速くなります。
@@ -179,6 +218,8 @@ await documentAccessor.save(user);
 Userの id を指定しなかった場合は自動で生成されます。例では'EYkOA3gBsWGbuWxOmbf0'が生成。
 
 `createdAt` と `updatedAt` は自動で設定されます。すでに `createdAt` を持つドキュメントを再度保存した場合、`createdAt` は維持され `updatedAt` のみ更新されます。
+
+`save` は既存のドキュメントにデータをマージします。書き込まれないフィールド（`isWriteNotNull: true` でnullのものなど）や、Mapから削除したキーはFirestoreに残ります。Map全体を置き換える場合は `update` を使ってください。
 
 Firestoreへ次のように保存されます。
 
@@ -360,6 +401,10 @@ collectionPagingListener.loadMore();
 // Dispose.
 await collectionPagingListener.dispose();
 ```
+
+`permission-denied` などFirestoreのエラーと `decode` のエラーは `data` に流れます。`listen` の `onError` で処理してください。
+
+前のページの読み込み中は `loadMore` を呼んでも無視されます。`loadMore` の後は、`docChanges` に全てのドキュメントが再度 `added` として通知されます。
 
 [sample code](https://github.com/hukusuke1007/flamingo/blob/master/flamingo/example/lib/collection_paging_listener_page.dart)
 
@@ -866,6 +911,10 @@ card.point.incrementValue = 1;
 print(card.point.promisedValue); // card.point.value + 1
 await documentAccessor.update(card);
 ```
+
+保存や更新が完了する前に、同じインスタンスを再度保存、更新しないでください。`incrementValue` は `onCompleted` でクリアされるため、二重に加算されます。
+
+`Model` の中の `Increment` は、Map全体が置き換わるため `update` では使えません。`Document` のフィールドとして使ってください。
 
 また、DocumentAccessor のincrement関数を使えば、incrementデータのみの操作ができます。
 

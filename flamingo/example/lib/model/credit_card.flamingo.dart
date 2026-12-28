@@ -37,3 +37,24 @@ void _$fromData(CreditCard doc, Map<String, dynamic> data) {
   doc.point = Helper.valueFromIncrement<int>(data, 'point');
   doc.score = Helper.valueFromIncrement<double>(data, 'score');
 }
+
+extension CreditCardCopyWithExtension on CreditCard {
+  /// Returns the copy with the specified values. Null can be specified to clear
+  /// the value.
+  ///
+  /// Changing the copy does not affect the original, because the lists, the
+  /// maps and the models in it are also copied.
+  CreditCard Function({Increment<int> point, Increment<double> score})
+  get copyWith =>
+      ({
+        Object? point = Helper.unspecified,
+        Object? score = Helper.unspecified,
+      }) => CreditCard(id: this.id, collectionRef: this.collectionRef)
+        ..copyMetadata(this)
+        ..point = identical(point, Helper.unspecified)
+            ? this.point.copy()
+            : point as Increment<int>
+        ..score = identical(score, Helper.unspecified)
+            ? this.score.copy()
+            : score as Increment<double>;
+}

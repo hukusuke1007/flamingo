@@ -52,3 +52,35 @@ void _$fromData(Shop doc, Map<String, dynamic> data) {
     doc.carts = null;
   }
 }
+
+extension ShopCopyWithExtension on Shop {
+  /// Returns the copy with the specified values. Null can be specified to clear
+  /// the value.
+  ///
+  /// Changing the copy does not affect the original, because the lists, the
+  /// maps and the models in it are also copied.
+  Shop Function({String? name, Cart? cart, List<Cart>? carts}) get copyWith =>
+      ({
+        Object? name = Helper.unspecified,
+        Object? cart = Helper.unspecified,
+        Object? carts = Helper.unspecified,
+      }) => Shop(id: this.id, collectionRef: this.collectionRef)
+        ..copyMetadata(this)
+        ..name = identical(name, Helper.unspecified)
+            ? this.name
+            : name as String?
+        ..cart = identical(cart, Helper.unspecified)
+            ? switch (this.cart) {
+                final v0? => CartCopyWithExtension(v0).copyWith(),
+                null => null,
+              }
+            : cart as Cart?
+        ..carts = identical(carts, Helper.unspecified)
+            ? switch (this.carts) {
+                final v0? => [
+                  for (final e0 in v0) CartCopyWithExtension(e0).copyWith(),
+                ],
+                null => null,
+              }
+            : carts as List<Cart>?;
+}

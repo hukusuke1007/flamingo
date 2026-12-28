@@ -53,3 +53,56 @@ void _$fromData(ModelSample doc, Map<String, dynamic> data) {
   );
   doc.file = Helper.storageFile(data, 'file');
 }
+
+extension ModelSampleCopyWithExtension on ModelSample {
+  /// Returns the copy with the specified values. Null can be specified to clear
+  /// the value.
+  ///
+  /// Changing the copy does not affect the original, because the lists, the
+  /// maps and the models in it are also copied.
+  ModelSample Function({
+    String? name,
+    List<String>? strList,
+    Map<String, String>? strMap,
+    List<Map<String, String>>? listStrMap,
+    StorageFile? file,
+  })
+  get copyWith =>
+      ({
+        Object? name = Helper.unspecified,
+        Object? strList = Helper.unspecified,
+        Object? strMap = Helper.unspecified,
+        Object? listStrMap = Helper.unspecified,
+        Object? file = Helper.unspecified,
+      }) => ModelSample(id: this.id, collectionRef: this.collectionRef)
+        ..copyMetadata(this)
+        ..name = identical(name, Helper.unspecified)
+            ? this.name
+            : name as String?
+        ..strList = identical(strList, Helper.unspecified)
+            ? switch (this.strList) {
+                final v0? => [...v0],
+                null => null,
+              }
+            : strList as List<String>?
+        ..strMap = identical(strMap, Helper.unspecified)
+            ? switch (this.strMap) {
+                final v0? => {...v0},
+                null => null,
+              }
+            : strMap as Map<String, String>?
+        ..listStrMap = identical(listStrMap, Helper.unspecified)
+            ? switch (this.listStrMap) {
+                final v0? => [
+                  for (final e0 in v0) {...e0},
+                ],
+                null => null,
+              }
+            : listStrMap as List<Map<String, String>>?
+        ..file = identical(file, Helper.unspecified)
+            ? switch (this.file) {
+                final v0? => v0.copy(),
+                null => null,
+              }
+            : file as StorageFile?;
+}

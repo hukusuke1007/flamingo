@@ -1,3 +1,12 @@
+## 2.1.0
+Please use flamingo 4.1.0 and flamingo_annotation 2.0.0. The generated code can't be compiled with the older version of flamingo.
+
+- Generated `copyWith` for each model, to copy it without changing the original.
+- Supported nested collections such as `Map<String, List<int>>`, `Set` and `DateTime`.
+- Fixed the key of `@StorageField(folderName: ...)`. `value` returned the field name, which was different from the name in Firestore.
+- Fixed `LateInitializationError` of `late` fields when the value does not exist.
+- Added the documentation of the library.
+
 ## 2.0.0
 Supported Dart 3.12 or later, analyzer 14, build 5 and source_gen 4. Please use flamingo 4.0.0.
 

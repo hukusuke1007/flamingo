@@ -4,6 +4,7 @@ import 'package:flamingo_example/model/list_sample.dart';
 import 'package:flamingo_example/model/map_sample.dart';
 import 'package:flamingo_example/model/medal.dart';
 import 'package:flamingo_example/model/model_sample.dart';
+import 'package:flamingo_example/model/nested_sample.dart';
 import 'package:flamingo_example/model/owner.dart';
 import 'package:flamingo_example/model/point.dart';
 import 'package:flamingo_example/model/profile.dart';
@@ -175,6 +176,51 @@ void main() {
     final cleared = await load();
     expect(cleared.filesA, isNull);
     expect(cleared.filesB, isEmpty);
+  });
+
+  test('Should save and load nested collections', () async {
+    final date = DateTime(2020, 1, 2, 3, 4, 5);
+    final sample = NestedSample(collectionRef: createCollection())
+      ..doubles = {'a': 1, 'b': 1.5}
+      ..listMap = {
+        'a': [1, 2],
+        'b': [],
+      }
+      ..mapMap = {
+        'a': {'b': 1, 'c': null},
+      }
+      ..listMapList = [
+        {
+          'a': ['b'],
+        },
+      ]
+      ..tags = {'a', 'b'}
+      ..date = date
+      ..dates = {
+        'a': [date],
+      }
+      ..name = 'name';
+    await documentAccessor.save(sample);
+    NestedSample create() =>
+        NestedSample(id: sample.id, collectionRef: sample.collectionRef);
+    final loaded = await documentAccessor.load<NestedSample>(create());
+    expect(loaded!.doubles, sample.doubles);
+    expect(loaded.listMap, sample.listMap);
+    expect(loaded.mapMap, sample.mapMap);
+    expect(loaded.listMapList, sample.listMapList);
+    expect(loaded.tags, sample.tags);
+    expect(loaded.date, date);
+    expect(loaded.dates, sample.dates);
+    expect(loaded.name, 'name');
+
+    // Integers which are written by other clients
+    await documentAccessor.updateRaw(<String, dynamic>{
+      'doubles': {'a': 1},
+      'name': FieldValue.delete(),
+    }, sample.reference);
+    final updated = await documentAccessor.load<NestedSample>(create());
+    expect(updated!.doubles, {'a': 1.0});
+    expect(() => updated.name, throwsA(isA<Error>()));
   });
 
   test('Should write null if isWriteNotNull is false', () async {

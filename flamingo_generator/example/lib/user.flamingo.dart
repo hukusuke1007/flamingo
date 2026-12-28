@@ -54,7 +54,7 @@ extension UserKeyExtension on UserKey {
       case UserKey.fileA:
         return 'fileA';
       case UserKey.fileB:
-        return 'fileB';
+        return 'image';
       case UserKey.filesA:
         return 'filesA';
       case UserKey.filesB:
@@ -124,4 +124,130 @@ void _$fromData(User doc, Map<String, dynamic> data) {
   doc.fileB = Helper.storageFile(data, 'image');
   doc.filesA = Helper.storageFiles(data, 'filesA');
   doc.filesB = Helper.storageFiles(data, 'filesB');
+}
+
+extension UserCopyWithExtension on User {
+  /// Returns the copy with the specified values. Null can be specified to clear
+  /// the value.
+  ///
+  /// Changing the copy does not affect the original, because the lists, the
+  /// maps and the models in it are also copied.
+  User Function({
+    String? name,
+    String? profile,
+    List<String>? strList,
+    Map<String, int>? intMap,
+    List<Map<String, int>>? listIntMap,
+    Increment<int>? point,
+    Increment<double>? score,
+    Cart? cartA,
+    Cart? cartB,
+    List<Cart>? carts,
+    StorageFile? fileA,
+    StorageFile? fileB,
+    List<StorageFile>? filesA,
+    List<StorageFile>? filesB,
+  })
+  get copyWith =>
+      ({
+        Object? name = Helper.unspecified,
+        Object? profile = Helper.unspecified,
+        Object? strList = Helper.unspecified,
+        Object? intMap = Helper.unspecified,
+        Object? listIntMap = Helper.unspecified,
+        Object? point = Helper.unspecified,
+        Object? score = Helper.unspecified,
+        Object? cartA = Helper.unspecified,
+        Object? cartB = Helper.unspecified,
+        Object? carts = Helper.unspecified,
+        Object? fileA = Helper.unspecified,
+        Object? fileB = Helper.unspecified,
+        Object? filesA = Helper.unspecified,
+        Object? filesB = Helper.unspecified,
+      }) => User(id: this.id)
+        ..copyMetadata(this)
+        ..name = identical(name, Helper.unspecified)
+            ? this.name
+            : name as String?
+        ..profile = identical(profile, Helper.unspecified)
+            ? this.profile
+            : profile as String?
+        ..strList = identical(strList, Helper.unspecified)
+            ? switch (this.strList) {
+                final v0? => [...v0],
+                null => null,
+              }
+            : strList as List<String>?
+        ..intMap = identical(intMap, Helper.unspecified)
+            ? switch (this.intMap) {
+                final v0? => {...v0},
+                null => null,
+              }
+            : intMap as Map<String, int>?
+        ..listIntMap = identical(listIntMap, Helper.unspecified)
+            ? switch (this.listIntMap) {
+                final v0? => [
+                  for (final e0 in v0) {...e0},
+                ],
+                null => null,
+              }
+            : listIntMap as List<Map<String, int>>?
+        ..point = identical(point, Helper.unspecified)
+            ? switch (this.point) {
+                final v0? => v0.copy(),
+                null => null,
+              }
+            : point as Increment<int>?
+        ..score = identical(score, Helper.unspecified)
+            ? switch (this.score) {
+                final v0? => v0.copy(),
+                null => null,
+              }
+            : score as Increment<double>?
+        ..cartA = identical(cartA, Helper.unspecified)
+            ? switch (this.cartA) {
+                final v0? => CartCopyWithExtension(v0).copyWith(),
+                null => null,
+              }
+            : cartA as Cart?
+        ..cartB = identical(cartB, Helper.unspecified)
+            ? switch (this.cartB) {
+                final v0? => CartCopyWithExtension(v0).copyWith(),
+                null => null,
+              }
+            : cartB as Cart?
+        ..carts = identical(carts, Helper.unspecified)
+            ? switch (this.carts) {
+                final v0? => [
+                  for (final e0 in v0) CartCopyWithExtension(e0).copyWith(),
+                ],
+                null => null,
+              }
+            : carts as List<Cart>?
+        ..fileA = identical(fileA, Helper.unspecified)
+            ? switch (this.fileA) {
+                final v0? => v0.copy(),
+                null => null,
+              }
+            : fileA as StorageFile?
+        ..fileB = identical(fileB, Helper.unspecified)
+            ? switch (this.fileB) {
+                final v0? => v0.copy(),
+                null => null,
+              }
+            : fileB as StorageFile?
+        ..filesA = identical(filesA, Helper.unspecified)
+            ? switch (this.filesA) {
+                final v0? => [for (final e0 in v0) e0.copy()],
+                null => null,
+              }
+            : filesA as List<StorageFile>?
+        ..filesB = identical(filesB, Helper.unspecified)
+            ? switch (this.filesB) {
+                final v0? => [for (final e0 in v0) e0.copy()],
+                null => null,
+              }
+            : filesB as List<StorageFile>?
+        ..dummyName = this.dummyName
+        ..dummyAge = this.dummyAge;
 }

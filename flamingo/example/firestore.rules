@@ -3,8 +3,13 @@ rules_version = '2';
 // Only for the Firebase Local Emulator Suite. Do not deploy.
 service cloud.firestore {
   match /databases/{database}/documents {
-    match /{document=**} {
-      allow read, write: if true;
+    // The tests use `denied` to check errors.
+    match /{collection}/{document=**} {
+      allow read, write: if collection != 'denied';
+    }
+    // For the collection group
+    match /{path=**}/count/{document} {
+      allow read: if true;
     }
   }
 }

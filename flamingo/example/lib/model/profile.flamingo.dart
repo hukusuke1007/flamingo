@@ -120,3 +120,78 @@ void _$fromData(Profile doc, Map<String, dynamic> data) {
 
   doc.files = Helper.storageFiles(data, 'files') ?? [];
 }
+
+extension ProfileCopyWithExtension on Profile {
+  /// Returns the copy with the specified values. Null can be specified to clear
+  /// the value.
+  ///
+  /// Changing the copy does not affect the original, because the lists, the
+  /// maps and the models in it are also copied.
+  Profile Function({
+    String name,
+    bool isEnabled,
+    int level,
+    double rate,
+    Timestamp startAt,
+    List<String> tags,
+    Map<String, int> scores,
+    Address address,
+    List<Address> histories,
+    List<StorageFile> files,
+    Address? office,
+  })
+  get copyWith =>
+      ({
+        Object? name = Helper.unspecified,
+        Object? isEnabled = Helper.unspecified,
+        Object? level = Helper.unspecified,
+        Object? rate = Helper.unspecified,
+        Object? startAt = Helper.unspecified,
+        Object? tags = Helper.unspecified,
+        Object? scores = Helper.unspecified,
+        Object? address = Helper.unspecified,
+        Object? histories = Helper.unspecified,
+        Object? files = Helper.unspecified,
+        Object? office = Helper.unspecified,
+      }) => Profile(id: this.id, collectionRef: this.collectionRef)
+        ..copyMetadata(this)
+        ..name = identical(name, Helper.unspecified)
+            ? this.name
+            : name as String
+        ..isEnabled = identical(isEnabled, Helper.unspecified)
+            ? this.isEnabled
+            : isEnabled as bool
+        ..level = identical(level, Helper.unspecified)
+            ? this.level
+            : level as int
+        ..rate = identical(rate, Helper.unspecified)
+            ? this.rate
+            : rate as double
+        ..startAt = identical(startAt, Helper.unspecified)
+            ? this.startAt
+            : startAt as Timestamp
+        ..tags = identical(tags, Helper.unspecified)
+            ? [...this.tags]
+            : tags as List<String>
+        ..scores = identical(scores, Helper.unspecified)
+            ? {...this.scores}
+            : scores as Map<String, int>
+        ..address = identical(address, Helper.unspecified)
+            ? AddressCopyWithExtension(this.address).copyWith()
+            : address as Address
+        ..histories = identical(histories, Helper.unspecified)
+            ? [
+                for (final e0 in this.histories)
+                  AddressCopyWithExtension(e0).copyWith(),
+              ]
+            : histories as List<Address>
+        ..files = identical(files, Helper.unspecified)
+            ? [for (final e0 in this.files) e0.copy()]
+            : files as List<StorageFile>
+        ..office = identical(office, Helper.unspecified)
+            ? switch (this.office) {
+                final v0? => AddressCopyWithExtension(v0).copyWith(),
+                null => null,
+              }
+            : office as Address?;
+}

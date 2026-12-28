@@ -14,6 +14,10 @@ class User extends Document<User> {
     setting = Collection(this, UserKey.setting.value);
   }
 
+  /// The class name is changed by the release build for web and `--obfuscate`.
+  @override
+  String get modelName => 'user';
+
   @Field()
   String? name;
 
