@@ -5,7 +5,7 @@
 
 Flamingo is a model framework for Cloud Firestore and Cloud Storage in Flutter. Write a class with annotations, and read and write it as a document with types.
 
-[日本語ドキュメント](https://github.com/hukusuke1007/flamingo/blob/master/README_j.md)
+[日本語ドキュメント](https://github.com/hukusuke1007/flamingo/blob/master/README_ja.md)
 
 ```dart
 final documentAccessor = DocumentAccessor();
