@@ -110,10 +110,11 @@ void main() {
     expect(user.updatedAt, isNull);
   });
 
-  test('Should call onCompleted after the commit', () async {
+  test('Should update the increment after the commit', () async {
     final card = CreditCard()..point.incrementValue = 1;
     final batch = Batch()..save(card);
-    expect(card.point.incrementValue, 1);
+    expect(card.point.value, isNull);
+    expect(card.point.promisedValue, 1);
     await batch.commit();
     expect(card.point.incrementValue, isNull);
     expect(card.point.value, 1);

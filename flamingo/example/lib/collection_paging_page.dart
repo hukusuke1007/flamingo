@@ -30,10 +30,28 @@ class _CollectionPagingPageState extends State<CollectionPagingPage> {
     unawaited(_load());
   }
 
-  Future<void> _load() async {
-    // 1. Load from cache
-    // 2. Load from serverAndCache
-    _setItems(await _collectionPaging.load(fromCache: _setItems));
+  // 1. Load from cache
+  // 2. Load from serverAndCache
+  Future<void> _load() => _handleError(
+    () async => _setItems(await _collectionPaging.load(fromCache: _setItems)),
+  );
+
+  Future<void> _refresh() => _handleError(
+    () async => _setItems(await _collectionPaging.load()),
+  );
+
+  Future<void> _loadMore() => _handleError(() async {
+    final items = await _collectionPaging.loadMore();
+    _setItems([..._items, ...items]);
+  });
+
+  /// The error of Firestore, such as permission-denied
+  Future<void> _handleError(Future<void> Function() load) async {
+    try {
+      await load();
+    } on FirebaseException catch (e) {
+      print('error: $e');
+    }
   }
 
   void _setItems(List<User> items) {
@@ -48,11 +66,8 @@ class _CollectionPagingPageState extends State<CollectionPagingPage> {
       title: Text('Paging (${_items.length})'),
     ),
     body: PullToRefresh(
-      onRefresh: () async => _setItems(await _collectionPaging.load()),
-      onLoadMore: () async {
-        final items = await _collectionPaging.loadMore();
-        _setItems([..._items, ...items]);
-      },
+      onRefresh: _refresh,
+      onLoadMore: _loadMore,
       slivers: [
         SliverList.builder(
           itemCount: _items.length,

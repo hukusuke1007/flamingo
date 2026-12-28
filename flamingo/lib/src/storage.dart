@@ -19,7 +19,8 @@ abstract class StorageRepository {
 
   /// Uploads [data] to [folderPath].
   ///
-  /// The name is random if [filename] is null.
+  /// The name is random if [filename] is null. Do not change or delete the file
+  /// until this is completed, because it is read while uploading.
   Future<StorageFile> save(
     String folderPath,
     File data, {

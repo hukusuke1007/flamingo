@@ -29,6 +29,14 @@ class _Named extends Document<_Named> {
   String get modelName => 'custom';
 }
 
+/// The class whose name is changed by the build.
+class _Obfuscated extends Document<_Obfuscated> {
+  _Obfuscated({super.id, super.values, super.snapshot});
+
+  @override
+  String get modelName => throw UnsupportedError('');
+}
+
 Matcher _hasReference(String path) {
   final segments = path.split('/');
   return isA<_User>()
@@ -60,6 +68,24 @@ void main() {
 
     test('Should be modelName if it is overridden', () {
       expect(_Named().collectionPath, 'custom');
+    });
+  });
+
+  group('Without the collection name', () {
+    test('Should throw only when the reference is used', () {
+      final document = _Obfuscated(id: 'a', values: {'createdAt': null});
+      expect(document.id, 'a');
+      expect(() => document.reference, throwsUnsupportedError);
+      expect(() => document.collectionPath, throwsUnsupportedError);
+      expect(() => _Obfuscated().id, throwsUnsupportedError);
+    });
+
+    test('Should be able to load and save by the snapshot', () async {
+      final snapshot = FakeDocumentSnapshot('users/a', {});
+      expect(_Obfuscated(snapshot: snapshot).documentPath, 'users/a');
+      expect((_Obfuscated()..setSnapshot(snapshot)).id, 'a');
+      final batch = Batch()..save(_Obfuscated(), reference: snapshot.reference);
+      await batch.commit();
     });
   });
 
@@ -98,6 +124,15 @@ void main() {
     final snapshot = FakeDocumentSnapshot('users/a', {'name': 'hoge'});
     _User(snapshot: snapshot);
     expect(snapshot.dataCount, 1);
+  });
+
+  test('Should use the same reference every time', () {
+    final user = _User();
+    expect(user.id, user.id);
+    expect(user.documentPath, '_user/${user.id}');
+    final loaded = _User()
+      ..setSnapshot(FakeDocumentSnapshot('users/a', {'name': 'hoge'}));
+    expect(loaded, _hasReference('_user/a'));
   });
 
   test('setSnapshot should change the reference with the ID', () {

@@ -47,15 +47,15 @@ void main() {
     await Flamingo.initializeApp(
       name: 'other',
       options: firestore.app.options,
-      settings: const Settings(persistenceEnabled: false),
+      settings: const Settings(cacheSizeBytes: 2097152),
     );
+    expect(firestoreInstance.app.name, 'other');
+    expect(firestoreInstance.settings.cacheSizeBytes, 2097152);
+    expect(storageInstance.app.name, 'other');
     await Flamingo.configureEmulator(
       firestorePort: firestoreEmulatorPort,
       storagePort: storageEmulatorPort,
     );
-    expect(firestoreInstance.app.name, 'other');
-    expect(firestoreInstance.settings.persistenceEnabled, isFalse);
-    expect(storageInstance.app.name, 'other');
     final user = User()..name = 'other';
     await DocumentAccessor().save(user);
     final snapshot = await firestore.doc(user.documentPath).get();

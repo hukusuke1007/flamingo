@@ -3,6 +3,16 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'fakes.dart';
 
+class _NoBucketStorage extends FakeStorage {
+  @override
+  Future<void> useStorageEmulator(
+    String host,
+    int port, {
+    bool automaticHostMapping = true,
+  }) async =>
+      throw FirebaseException(plugin: 'firebase_storage', code: 'no-bucket');
+}
+
 void main() {
   test('Should throw StateError before the initialization', () {
     expect(() => firestoreInstance, throwsStateError);
@@ -45,6 +55,40 @@ void main() {
       throwsStateError,
     );
     expect(firestore.settings.host, 'localhost:1');
+  });
+
+  test('Should connect to the emulator after changing the settings', () async {
+    final firestore = setUpFakes();
+    firestoreInstance.settings = const Settings(cacheSizeBytes: 1048576);
+    await Flamingo.configureEmulator(firestorePort: 1);
+    expect(firestore.settings.host, 'localhost:1');
+  });
+
+  test('Should connect to the emulator without the bucket', () async {
+    final firestore = FakeFirestore();
+    Flamingo.overrideWithSetting(
+      firestoreInstance: firestore,
+      storageInstance: _NoBucketStorage(),
+      isWebCache: false,
+    );
+    await Flamingo.configureEmulator(firestorePort: 1);
+    expect(firestore.settings.host, 'localhost:1');
+  });
+
+  test('DistributedCounter should use the database of the document', () async {
+    final firestore = setUpFakes();
+    final other = FakeFirestore(databaseId: 'other');
+    final parent = Document<DocumentType>(
+      id: 'a',
+      collectionRef: other.collection('scores'),
+    );
+    await DistributedCounter().create(Counter(parent, 'counter', 2));
+    expect(firestore.batches, isEmpty);
+    expect(other.batches.single.writes.map((write) => write.first), [
+      'scores/a',
+      'scores/a/counter/0',
+      'scores/a/counter/1',
+    ]);
   });
 
   test('Should not hide Type of dart:core', () {

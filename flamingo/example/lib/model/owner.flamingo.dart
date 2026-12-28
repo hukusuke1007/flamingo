@@ -60,8 +60,8 @@ extension OwnerCopyWithExtension on Owner {
   /// Returns the copy with the specified values. Null can be specified to clear
   /// the value.
   ///
-  /// Changing the copy does not affect the original, because the lists, the
-  /// maps and the models in it are also copied.
+  /// The lists, the sets, the maps and the models of the annotated fields are
+  /// also copied, so changing them in the copy does not affect the original.
   Owner Function({String? name, Address? address, List<Medal>? medals})
   get copyWith =>
       ({
@@ -74,17 +74,17 @@ extension OwnerCopyWithExtension on Owner {
             ? this.name
             : name as String?
         ..address = identical(address, Helper.unspecified)
-            ? switch (this.address) {
-                final v0? => AddressCopyWithExtension(v0).copyWith(),
-                null => null,
-              }
+            ? Helper.copyNullable(
+                this.address,
+                (v0) => AddressCopyWithExtension(v0).copyWith(),
+              )
             : address as Address?
         ..medals = identical(medals, Helper.unspecified)
-            ? switch (this.medals) {
-                final v0? => [
+            ? Helper.copyNullable(
+                this.medals,
+                (v0) => [
                   for (final e0 in v0) MedalCopyWithExtension(e0).copyWith(),
                 ],
-                null => null,
-              }
+              )
             : medals as List<Medal>?;
 }

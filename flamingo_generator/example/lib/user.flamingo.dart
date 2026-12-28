@@ -130,8 +130,8 @@ extension UserCopyWithExtension on User {
   /// Returns the copy with the specified values. Null can be specified to clear
   /// the value.
   ///
-  /// Changing the copy does not affect the original, because the lists, the
-  /// maps and the models in it are also copied.
+  /// The lists, the sets, the maps and the models of the annotated fields are
+  /// also copied, so changing them in the copy does not affect the original.
   User Function({
     String? name,
     String? profile,
@@ -173,80 +173,62 @@ extension UserCopyWithExtension on User {
             ? this.profile
             : profile as String?
         ..strList = identical(strList, Helper.unspecified)
-            ? switch (this.strList) {
-                final v0? => [...v0],
-                null => null,
-              }
+            ? Helper.copyNullable(this.strList, (v0) => [...v0])
             : strList as List<String>?
         ..intMap = identical(intMap, Helper.unspecified)
-            ? switch (this.intMap) {
-                final v0? => {...v0},
-                null => null,
-              }
+            ? Helper.copyNullable(this.intMap, (v0) => {...v0})
             : intMap as Map<String, int>?
         ..listIntMap = identical(listIntMap, Helper.unspecified)
-            ? switch (this.listIntMap) {
-                final v0? => [
+            ? Helper.copyNullable(
+                this.listIntMap,
+                (v0) => [
                   for (final e0 in v0) {...e0},
                 ],
-                null => null,
-              }
+              )
             : listIntMap as List<Map<String, int>>?
         ..point = identical(point, Helper.unspecified)
-            ? switch (this.point) {
-                final v0? => v0.copy(),
-                null => null,
-              }
+            ? Helper.copyNullable(this.point, (v0) => v0.copy())
             : point as Increment<int>?
         ..score = identical(score, Helper.unspecified)
-            ? switch (this.score) {
-                final v0? => v0.copy(),
-                null => null,
-              }
+            ? Helper.copyNullable(this.score, (v0) => v0.copy())
             : score as Increment<double>?
         ..cartA = identical(cartA, Helper.unspecified)
-            ? switch (this.cartA) {
-                final v0? => CartCopyWithExtension(v0).copyWith(),
-                null => null,
-              }
+            ? Helper.copyNullable(
+                this.cartA,
+                (v0) => CartCopyWithExtension(v0).copyWith(),
+              )
             : cartA as Cart?
         ..cartB = identical(cartB, Helper.unspecified)
-            ? switch (this.cartB) {
-                final v0? => CartCopyWithExtension(v0).copyWith(),
-                null => null,
-              }
+            ? Helper.copyNullable(
+                this.cartB,
+                (v0) => CartCopyWithExtension(v0).copyWith(),
+              )
             : cartB as Cart?
         ..carts = identical(carts, Helper.unspecified)
-            ? switch (this.carts) {
-                final v0? => [
+            ? Helper.copyNullable(
+                this.carts,
+                (v0) => [
                   for (final e0 in v0) CartCopyWithExtension(e0).copyWith(),
                 ],
-                null => null,
-              }
+              )
             : carts as List<Cart>?
         ..fileA = identical(fileA, Helper.unspecified)
-            ? switch (this.fileA) {
-                final v0? => v0.copy(),
-                null => null,
-              }
+            ? Helper.copyNullable(this.fileA, (v0) => v0.copy())
             : fileA as StorageFile?
         ..fileB = identical(fileB, Helper.unspecified)
-            ? switch (this.fileB) {
-                final v0? => v0.copy(),
-                null => null,
-              }
+            ? Helper.copyNullable(this.fileB, (v0) => v0.copy())
             : fileB as StorageFile?
         ..filesA = identical(filesA, Helper.unspecified)
-            ? switch (this.filesA) {
-                final v0? => [for (final e0 in v0) e0.copy()],
-                null => null,
-              }
+            ? Helper.copyNullable(
+                this.filesA,
+                (v0) => [for (final e0 in v0) e0.copy()],
+              )
             : filesA as List<StorageFile>?
         ..filesB = identical(filesB, Helper.unspecified)
-            ? switch (this.filesB) {
-                final v0? => [for (final e0 in v0) e0.copy()],
-                null => null,
-              }
+            ? Helper.copyNullable(
+                this.filesB,
+                (v0) => [for (final e0 in v0) e0.copy()],
+              )
             : filesB as List<StorageFile>?
         ..dummyName = this.dummyName
         ..dummyAge = this.dummyAge;

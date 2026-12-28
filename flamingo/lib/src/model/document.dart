@@ -12,8 +12,8 @@ class Document<T> extends Base implements DocumentType {
     String? id,
     String? documentPath,
     String? collectionPath,
-    this.snapshot,
-    this.values,
+    DocumentSnapshot<Map<String, dynamic>>? snapshot,
+    Map<String, dynamic>? values,
     CollectionReference<Map<String, dynamic>>? collectionRef,
   }) : assert(
          id == null || documentPath == null,
@@ -27,25 +27,27 @@ class Document<T> extends Base implements DocumentType {
          collectionPath == null || collectionRef == null,
          'Can be used only either of \'collectionPath\' or \'collectionRef\'.',
        ) {
-    final reference = _createReference(
-      id: id,
-      documentPath: documentPath,
-      collection: collectionPath != null
-          ? Flamingo.instance.firestore.collection(collectionPath)
-          : collectionRef,
-    );
+    final collection = collectionPath != null
+        ? _firestore.collection(collectionPath)
+        : collectionRef;
+    final reference = documentPath != null
+        ? _firestore.doc(documentPath)
+        : collection != null
+        ? collection.doc(snapshot?.id ?? id)
+        : snapshot?.reference;
+    _id = id;
     _reference = reference;
 
     /// From snapshot
     if (snapshot != null) {
-      setSnapshot(snapshot!);
+      setSnapshot(snapshot);
       _reference = reference;
     }
 
     /// From values
     if (values != null) {
-      _fromAt(values!);
-      fromData(values!);
+      _fromAt(values);
+      fromData(values);
     }
   }
 
@@ -67,10 +69,6 @@ class Document<T> extends Base implements DocumentType {
     }
   }
 
-  /// For constructor
-  final DocumentSnapshot<Map<String, dynamic>>? snapshot;
-  final Map<String, dynamic>? values;
-
   /// Field
   Timestamp? _createdAt;
 
@@ -83,14 +81,15 @@ class Document<T> extends Base implements DocumentType {
   Timestamp? get updatedAt => _updatedAt;
 
   /// The document ID.
-  String get id => _reference.id;
+  String get id => _reference?.id ?? _id ?? reference.id;
 
   /// The name of the collection in [Flamingo.rootReference], which is used when
   /// the collection is not specified by the constructor.
   ///
   /// The default is the class name in lower case. The class name is changed by
   /// `flutter build web --release` and `--obfuscate`, so override this for those
-  /// builds. Otherwise this throws [UnsupportedError].
+  /// builds. Otherwise this throws [UnsupportedError] when the collection is
+  /// used.
   ///
   /// ```dart
   /// @override
@@ -106,16 +105,22 @@ class Document<T> extends Base implements DocumentType {
   String get collectionPath => collectionRef.path;
 
   /// The path of [reference].
-  String get documentPath => _reference.path;
+  String get documentPath => reference.path;
 
   /// The collection which has this document.
   CollectionReference<Map<String, dynamic>> get collectionRef =>
-      _reference.parent;
-
-  late DocumentReference<Map<String, dynamic>> _reference;
+      reference.parent;
 
   /// The reference of this document.
-  DocumentReference<Map<String, dynamic>> get reference => _reference;
+  ///
+  /// If it is not specified by the constructor, it is created in
+  /// [collectionRootReference] when it is used first.
+  DocumentReference<Map<String, dynamic>> get reference =>
+      _reference ??= collectionRootReference.doc(_id);
+  DocumentReference<Map<String, dynamic>>? _reference;
+
+  /// The ID of [reference] which is not created yet.
+  String? _id;
 
   /// The key of [createdAt] in Firestore.
   String get createdFieldValueKey => documentCreatedAtKey;
@@ -134,8 +139,9 @@ class Document<T> extends Base implements DocumentType {
 
   /// Set snapshot and documentId.
   void setSnapshot(DocumentSnapshot<Map<String, dynamic>> snap) {
-    if (snap.id != id) {
-      _reference = collectionRef.doc(snap.id);
+    _id = snap.id;
+    if (_reference case final reference? when reference.id != snap.id) {
+      _reference = reference.parent.doc(snap.id);
     }
     // data() decodes all the fields every time.
     final data = snap.data();
@@ -147,10 +153,9 @@ class Document<T> extends Base implements DocumentType {
 
   /// Takes over [reference], [createdAt] and [updatedAt] of [source].
   ///
-  /// This is for the generated `copyWith`. [snapshot] and [values] are not
-  /// taken over because they are not the data of the copy.
-  void copyMetadata(Document<DocumentType> source) {
-    _reference = source._reference;
+  /// This is for the generated `copyWith`.
+  void copyMetadata(Document<dynamic> source) {
+    _reference = source.reference;
     _createdAt = source._createdAt;
     _updatedAt = source._updatedAt;
   }
@@ -165,19 +170,11 @@ class Document<T> extends Base implements DocumentType {
   }
 
   /// Private method
-  DocumentReference<Map<String, dynamic>> _createReference({
-    String? id,
-    String? documentPath,
-    CollectionReference<Map<String, dynamic>>? collection,
-  }) {
-    if (documentPath != null) {
-      return Flamingo.instance.firestore.doc(documentPath);
-    }
-    if (snapshot != null && collection == null) {
-      return snapshot!.reference;
-    }
-    return (collection ?? collectionRootReference).doc(snapshot?.id ?? id);
-  }
+  ///
+  /// This uses [Flamingo.rootReference] to tell that Firestore is used, for
+  /// [Flamingo.configureEmulator].
+  static FirebaseFirestore get _firestore =>
+      Flamingo.instance.rootReference.firestore;
 
   void _fromAt(Map<String, dynamic> data) {
     _createdAt = _timestamp(data, createdFieldValueKey) ?? _createdAt;

@@ -12,7 +12,8 @@ class StorageFile {
     this.mimeType = mimeTypeApplicationOctetStream,
     Map<String, dynamic>? additionalData = const <String, dynamic>{},
     Map<String, String>? metadata = const <String, String>{},
-  }) : additionalData = additionalData != null ? {...additionalData} : null,
+  }) : additionalData =
+           Helper.copyValue(additionalData) as Map<String, dynamic>?,
        metadata = metadata != null ? {...metadata} : null;
 
   /// Creates the instance from the data in Firestore.
@@ -66,7 +67,7 @@ class StorageFile {
     path: path,
     url: url,
     mimeType: mimeType,
-    additionalData: Helper.copyValue(additionalData) as Map<String, dynamic>?,
+    additionalData: additionalData,
     metadata: metadata,
   ).._isDeleted = _isDeleted;
 }

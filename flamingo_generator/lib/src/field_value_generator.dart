@@ -10,7 +10,9 @@ import 'annotated_field.dart';
 import 'copy_with_code.dart';
 
 class FieldValueGenerator extends Generator {
-  const FieldValueGenerator();
+  const FieldValueGenerator({this.isCopyWithGenerated = true});
+
+  final bool isCopyWithGenerated;
 
   @override
   Future<String> generate(LibraryReader library, BuildStep buildStep) async {
@@ -23,9 +25,10 @@ class FieldValueGenerator extends Generator {
       // is missing in every file which has a class.
       if (fields.all.isNotEmpty ||
           (hasPart && flamingoClassChecker.isAssignableFrom(element))) {
-        values
-          ..writeln(await _code(element, fields, buildStep.resolver))
-          ..writeln(copyWithCode(element));
+        values.writeln(await _code(element, fields, buildStep.resolver));
+        if (isCopyWithGenerated) {
+          values.writeln(copyWithCode(element));
+        }
       }
     }
     return values.toString();
@@ -269,12 +272,16 @@ class FieldValueGenerator extends Generator {
         !isNotNull && type.nullabilitySuffix == NullabilitySuffix.question;
     if (isCollection(type)) {
       final [...keyTypes, elementType] = (type as InterfaceType).typeArguments;
-      final element = _convert(elementType, 'e$depth', depth: depth + 1);
+      final element = _convert(
+        elementType,
+        type.isDartCoreMap ? 'e$depth.value' : 'e$depth',
+        depth: depth + 1,
+      );
+      // The syntax of Dart 3 can't be used. See [copyWithCode].
       final code = switch (keyTypes) {
         [final keyType] =>
-          '{for (final MapEntry(key: k$depth, value: e$depth) '
-              'in ($value as Map<dynamic, dynamic>).entries) '
-              'k$depth as ${keyType.getDisplayString()}: $element}',
+          '{for (final e$depth in ($value as Map<dynamic, dynamic>).entries) '
+              'e$depth.key as ${keyType.getDisplayString()}: $element}',
         _ when type.isDartCoreSet =>
           '{for (final dynamic e$depth in $value as List<dynamic>) $element}',
         _ =>

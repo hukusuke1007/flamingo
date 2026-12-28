@@ -47,6 +47,27 @@ void main() {
     expect(loaded.score.value, 0.0);
   });
 
+  test('Should be added only once before the save completes', () async {
+    final card = CreditCard()..point.incrementValue = 10;
+    final first = documentAccessor.save(card);
+    final second = documentAccessor.save(card);
+    card.point.incrementValue = 3;
+    await Future.wait([first, second, documentAccessor.update(card)]);
+    expect(card.point.value, 13);
+    expect((await _load(card)).point.value, 13);
+  });
+
+  test('Should be saved again after the save fails', () async {
+    final card = CreditCard(collectionRef: deniedCollection)
+      ..point.incrementValue = 10;
+    await expectLater(
+      documentAccessor.save(card),
+      throwsA(isPermissionDenied),
+    );
+    expect(card.point.value, isNull);
+    expect(card.point.incrementValue, 10);
+  });
+
   // https://github.com/hukusuke1007/flamingo/issues/31
   test('promisedValue should be the value after the commit', () async {
     final card = CreditCard()..point.incrementValue = 10;

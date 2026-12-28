@@ -49,7 +49,8 @@ class CollectionPagingListener<T extends Document<T>> {
   /// The changes from the previous [data].
   ///
   /// Firestore is listened to again by [loadMore], so the documents which are
-  /// already loaded are also added as [DocumentChangeType.added].
+  /// already loaded are also added as [DocumentChangeType.added]. The changes
+  /// are not added if [decode] fails.
   Stream<List<DocumentChangeData<T>>> get docChanges =>
       _docChangesController.stream;
 

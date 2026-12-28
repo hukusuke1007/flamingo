@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import '../flamingo.dart';
+import 'model/increment.dart' show SavingIncrements;
 
 /// The interface of [DocumentAccessor].
 abstract class DocumentAccessorRepository {
@@ -10,7 +11,9 @@ abstract class DocumentAccessorRepository {
   /// [Batch.save].
   Future<void> save<T extends Document<T>>(Document<T> document);
 
-  /// Adds [value] to the field, and returns [entity] after the increment.
+  /// Adds [value] to the field, and returns [entity], whose value is updated.
+  ///
+  /// [Increment.incrementValue] of [entity] is not saved by this.
   Future<Increment<T>> increment<T extends num>(
     Increment<T> entity,
     DocumentReference reference, {
@@ -84,20 +87,35 @@ class DocumentAccessor implements DocumentAccessorRepository {
     bool? isClear,
     String updatedFieldValueKey = documentUpdatedAtKey,
   }) async {
+    final isReset = isClear ?? false;
     final isDouble = entity is Increment<double>;
-    final updateValue = isClear ?? false ? (isDouble ? 0.0 : 0) : value;
-    // Cast before the commit, not to write a value which [T] can't have.
-    final sum = isClear ?? false ? 0 : (entity.value ?? 0) + value;
-    final result = Increment<T>(value: (isDouble ? sum.toDouble() : sum) as T);
-    final batch = Batch()
-      ..updateRaw(
-        entity.toData(updateValue, fieldName: fieldName, isClear: isClear),
+    final batch = Batch();
+    // This throws an error before the commit if [T] can't have the value.
+    final increments = SavingIncrements.of(
+      entity,
+      value: value,
+      isClear: isReset,
+    );
+    try {
+      batch.updateRaw(
+        entity.toData(
+          isReset ? (isDouble ? 0.0 : 0) : value,
+          fieldName: fieldName,
+          isClear: isReset,
+        ),
         reference,
         isTimestamp: true,
         updatedFieldValueKey: updatedFieldValueKey,
       );
-    await batch.commit();
-    return result;
+      await batch.commit();
+    } on Object {
+      increments.discard();
+      rethrow;
+    }
+    increments
+      ..commit()
+      ..close();
+    return entity;
   }
 
   @override

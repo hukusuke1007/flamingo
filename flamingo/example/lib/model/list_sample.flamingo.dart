@@ -59,8 +59,8 @@ extension ListSampleCopyWithExtension on ListSample {
   /// Returns the copy with the specified values. Null can be specified to clear
   /// the value.
   ///
-  /// Changing the copy does not affect the original, because the lists, the
-  /// maps and the models in it are also copied.
+  /// The lists, the sets, the maps and the models of the annotated fields are
+  /// also copied, so changing them in the copy does not affect the original.
   ListSample Function({
     List<String>? strList,
     List<int>? intList,
@@ -80,39 +80,27 @@ extension ListSampleCopyWithExtension on ListSample {
       }) => ListSample(id: this.id, collectionRef: this.collectionRef)
         ..copyMetadata(this)
         ..strList = identical(strList, Helper.unspecified)
-            ? switch (this.strList) {
-                final v0? => [...v0],
-                null => null,
-              }
+            ? Helper.copyNullable(this.strList, (v0) => [...v0])
             : strList as List<String>?
         ..intList = identical(intList, Helper.unspecified)
-            ? switch (this.intList) {
-                final v0? => [...v0],
-                null => null,
-              }
+            ? Helper.copyNullable(this.intList, (v0) => [...v0])
             : intList as List<int>?
         ..doubleList = identical(doubleList, Helper.unspecified)
-            ? switch (this.doubleList) {
-                final v0? => [...v0],
-                null => null,
-              }
+            ? Helper.copyNullable(this.doubleList, (v0) => [...v0])
             : doubleList as List<double>?
         ..boolList = identical(boolList, Helper.unspecified)
-            ? switch (this.boolList) {
-                final v0? => [...v0],
-                null => null,
-              }
+            ? Helper.copyNullable(this.boolList, (v0) => [...v0])
             : boolList as List<bool>?
         ..filesA = identical(filesA, Helper.unspecified)
-            ? switch (this.filesA) {
-                final v0? => [for (final e0 in v0) e0.copy()],
-                null => null,
-              }
+            ? Helper.copyNullable(
+                this.filesA,
+                (v0) => [for (final e0 in v0) e0.copy()],
+              )
             : filesA as List<StorageFile>?
         ..filesB = identical(filesB, Helper.unspecified)
-            ? switch (this.filesB) {
-                final v0? => [for (final e0 in v0) e0.copy()],
-                null => null,
-              }
+            ? Helper.copyNullable(
+                this.filesB,
+                (v0) => [for (final e0 in v0) e0.copy()],
+              )
             : filesB as List<StorageFile>?;
 }

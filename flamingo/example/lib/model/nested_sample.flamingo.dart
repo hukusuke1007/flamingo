@@ -64,21 +64,19 @@ void _$fromData(NestedSample doc, Map<String, dynamic> data) {
   doc.doubles = Helper.valueMapFromKey<String, double>(data, 'doubles') ?? {};
   doc.listMap = data['listMap'] != null
       ? {
-          for (final MapEntry(key: k0, value: e0)
-              in (data['listMap'] as Map<dynamic, dynamic>).entries)
-            k0 as String: [
-              for (final dynamic e1 in e0 as List<dynamic>) (e1 as num).toInt(),
+          for (final e0 in (data['listMap'] as Map<dynamic, dynamic>).entries)
+            e0.key as String: [
+              for (final dynamic e1 in e0.value as List<dynamic>)
+                (e1 as num).toInt(),
             ],
         }
       : null;
   doc.mapMap = data['mapMap'] != null
       ? {
-          for (final MapEntry(key: k0, value: e0)
-              in (data['mapMap'] as Map<dynamic, dynamic>).entries)
-            k0 as String: {
-              for (final MapEntry(key: k1, value: e1)
-                  in (e0 as Map<dynamic, dynamic>).entries)
-                k1 as String: (e1 as num?)?.toDouble(),
+          for (final e0 in (data['mapMap'] as Map<dynamic, dynamic>).entries)
+            e0.key as String: {
+              for (final e1 in (e0.value as Map<dynamic, dynamic>).entries)
+                e1.key as String: (e1.value as num?)?.toDouble(),
             },
         }
       : {};
@@ -86,10 +84,10 @@ void _$fromData(NestedSample doc, Map<String, dynamic> data) {
       ? [
           for (final dynamic e0 in data['listMapList'] as List<dynamic>)
             {
-              for (final MapEntry(key: k1, value: e1)
-                  in (e0 as Map<dynamic, dynamic>).entries)
-                k1 as String: [
-                  for (final dynamic e2 in e1 as List<dynamic>) e2 as String,
+              for (final e1 in (e0 as Map<dynamic, dynamic>).entries)
+                e1.key as String: [
+                  for (final dynamic e2 in e1.value as List<dynamic>)
+                    e2 as String,
                 ],
             },
         ]
@@ -98,10 +96,9 @@ void _$fromData(NestedSample doc, Map<String, dynamic> data) {
   doc.date = Helper.valueFromKey<DateTime?>(data, 'date', defaultValue: null);
   doc.dates = data['dates'] != null
       ? {
-          for (final MapEntry(key: k0, value: e0)
-              in (data['dates'] as Map<dynamic, dynamic>).entries)
-            k0 as String: [
-              for (final dynamic e1 in e0 as List<dynamic>)
+          for (final e0 in (data['dates'] as Map<dynamic, dynamic>).entries)
+            e0.key as String: [
+              for (final dynamic e1 in e0.value as List<dynamic>)
                 (e1 as Timestamp).toDate(),
             ],
         }
@@ -119,8 +116,8 @@ extension NestedSampleCopyWithExtension on NestedSample {
   /// Returns the copy with the specified values. Null can be specified to clear
   /// the value.
   ///
-  /// Changing the copy does not affect the original, because the lists, the
-  /// maps and the models in it are also copied.
+  /// The lists, the sets, the maps and the models of the annotated fields are
+  /// also copied, so changing them in the copy does not affect the original.
   NestedSample Function({
     Map<String, double> doubles,
     Map<String, List<int>>? listMap,
@@ -147,31 +144,28 @@ extension NestedSampleCopyWithExtension on NestedSample {
             ? {...this.doubles}
             : doubles as Map<String, double>
         ..listMap = identical(listMap, Helper.unspecified)
-            ? switch (this.listMap) {
-                final v0? => {
-                  for (final MapEntry(key: k0, value: e0) in v0.entries)
-                    k0: [...e0],
+            ? Helper.copyNullable(
+                this.listMap,
+                (v0) => {
+                  for (final e0 in v0.entries) e0.key: [...e0.value],
                 },
-                null => null,
-              }
+              )
             : listMap as Map<String, List<int>>?
         ..mapMap = identical(mapMap, Helper.unspecified)
             ? {
-                for (final MapEntry(key: k0, value: e0) in this.mapMap.entries)
-                  k0: {...e0},
+                for (final e0 in this.mapMap.entries) e0.key: {...e0.value},
               }
             : mapMap as Map<String, Map<String, double?>>
         ..listMapList = identical(listMapList, Helper.unspecified)
-            ? switch (this.listMapList) {
-                final v0? => [
+            ? Helper.copyNullable(
+                this.listMapList,
+                (v0) => [
                   for (final e0 in v0)
                     {
-                      for (final MapEntry(key: k1, value: e1) in e0.entries)
-                        k1: [...e1],
+                      for (final e1 in e0.entries) e1.key: [...e1.value],
                     },
                 ],
-                null => null,
-              }
+              )
             : listMapList as List<Map<String, List<String>>>?
         ..tags = identical(tags, Helper.unspecified)
             ? {...this.tags}
@@ -180,13 +174,12 @@ extension NestedSampleCopyWithExtension on NestedSample {
             ? this.date
             : date as DateTime?
         ..dates = identical(dates, Helper.unspecified)
-            ? switch (this.dates) {
-                final v0? => {
-                  for (final MapEntry(key: k0, value: e0) in v0.entries)
-                    k0: [...e0],
+            ? Helper.copyNullable(
+                this.dates,
+                (v0) => {
+                  for (final e0 in v0.entries) e0.key: [...e0.value],
                 },
-                null => null,
-              }
+              )
             : dates as Map<String, List<DateTime>>?
         ..name = identical(name, Helper.unspecified)
             ? this.name

@@ -29,7 +29,7 @@ export 'src/master/master.dart';
 export 'src/model/collection.dart';
 export 'src/model/counter.dart';
 export 'src/model/document.dart';
-export 'src/model/increment.dart';
+export 'src/model/increment.dart' show Increment;
 export 'src/model/model.dart';
 export 'src/model/storage_file.dart';
 export 'src/run_transaction.dart';
@@ -38,12 +38,12 @@ export 'src/type/type.dart';
 
 /// Flamingo
 class Flamingo {
-  /// Flamingo instance
-  static Flamingo get instance => _instance;
-  static Flamingo _instance = Flamingo();
+  Flamingo._();
 
-  @Deprecated('Use overrideWithSetting() to replace the Firebase instances.')
-  static set instance(Flamingo value) => _instance = value;
+  /// Flamingo instance
+  ///
+  /// Use [overrideWithSetting] to replace the Firebase instances.
+  static final Flamingo instance = Flamingo._();
 
   /// Flamingo initializeApp. Required before using Firebase.
   ///
@@ -108,7 +108,8 @@ class Flamingo {
   ///
   /// Call this after [initializeApp] and before using Firestore. Otherwise
   /// cloud_firestore ignores the settings and connects to the actual Firebase,
-  /// so this throws [StateError] if [firestore] is already used.
+  /// so this throws [StateError] if [rootReference] or a document is already
+  /// used. It does not detect the references which are created by [firestore].
   static Future<void> configureEmulator({
     int firestorePort = 8080,
     int storagePort = 9199,
@@ -127,7 +128,14 @@ class Flamingo {
       );
     }
     firestore.settings = settings;
-    await configureStorageEmulator(port: storagePort);
+    try {
+      await configureStorageEmulator(port: storagePort);
+    } on FirebaseException catch (e) {
+      // The app does not use Cloud Storage.
+      if (e.code != 'no-bucket') {
+        rethrow;
+      }
+    }
   }
 
   /// Get emulator settings
@@ -150,8 +158,12 @@ class Flamingo {
   static Future<void> clearCache() =>
       Flamingo.instance.firestore.clearPersistence();
 
-  DocumentReference<Map<String, dynamic>> get rootReference =>
-      _rootReference ??= firestore.doc(_rootPath);
+  DocumentReference<Map<String, dynamic>> get rootReference {
+    final rootReference = _rootReference ??= firestore.doc(_rootPath);
+    _isFirestoreUsed = true;
+    return rootReference;
+  }
+
   FirebaseFirestore get firestore {
     final firestore = _firestore;
     if (firestore == null) {
@@ -159,7 +171,6 @@ class Flamingo {
         'Flamingo is not initialized. Call Flamingo.initializeApp() first.',
       );
     }
-    _isFirestoreUsed = true;
     return firestore;
   }
 

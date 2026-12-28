@@ -57,8 +57,8 @@ extension MapSampleCopyWithExtension on MapSample {
   /// Returns the copy with the specified values. Null can be specified to clear
   /// the value.
   ///
-  /// Changing the copy does not affect the original, because the lists, the
-  /// maps and the models in it are also copied.
+  /// The lists, the sets, the maps and the models of the annotated fields are
+  /// also copied, so changing them in the copy does not affect the original.
   MapSample Function({
     Map<String, String>? strMap,
     Map<String, int>? intMap,
@@ -76,35 +76,23 @@ extension MapSampleCopyWithExtension on MapSample {
       }) => MapSample(id: this.id, collectionRef: this.collectionRef)
         ..copyMetadata(this)
         ..strMap = identical(strMap, Helper.unspecified)
-            ? switch (this.strMap) {
-                final v0? => {...v0},
-                null => null,
-              }
+            ? Helper.copyNullable(this.strMap, (v0) => {...v0})
             : strMap as Map<String, String>?
         ..intMap = identical(intMap, Helper.unspecified)
-            ? switch (this.intMap) {
-                final v0? => {...v0},
-                null => null,
-              }
+            ? Helper.copyNullable(this.intMap, (v0) => {...v0})
             : intMap as Map<String, int>?
         ..doubleMap = identical(doubleMap, Helper.unspecified)
-            ? switch (this.doubleMap) {
-                final v0? => {...v0},
-                null => null,
-              }
+            ? Helper.copyNullable(this.doubleMap, (v0) => {...v0})
             : doubleMap as Map<String, double>?
         ..boolMap = identical(boolMap, Helper.unspecified)
-            ? switch (this.boolMap) {
-                final v0? => {...v0},
-                null => null,
-              }
+            ? Helper.copyNullable(this.boolMap, (v0) => {...v0})
             : boolMap as Map<String, bool>?
         ..listStrMap = identical(listStrMap, Helper.unspecified)
-            ? switch (this.listStrMap) {
-                final v0? => [
+            ? Helper.copyNullable(
+                this.listStrMap,
+                (v0) => [
                   for (final e0 in v0) {...e0},
                 ],
-                null => null,
-              }
+              )
             : listStrMap as List<Map<String, String>>?;
 }

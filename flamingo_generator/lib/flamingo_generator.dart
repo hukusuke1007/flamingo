@@ -13,8 +13,13 @@ import 'src/field_value_generator.dart';
 /// Creates the builder which generates `*.flamingo.dart`.
 ///
 /// This is called by build_runner according to `build.yaml` of this package.
+/// `copyWith` is not generated if `copy_with` of [options] is false.
 Builder fieldValueBuilder(BuilderOptions options) => PartBuilder(
-  [const FieldValueGenerator()],
+  [
+    FieldValueGenerator(
+      isCopyWithGenerated: options.config['copy_with'] as bool? ?? true,
+    ),
+  ],
   '.flamingo.dart',
   header: '''
 // GENERATED CODE - DO NOT MODIFY BY HAND

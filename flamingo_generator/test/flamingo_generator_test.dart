@@ -1,13 +1,33 @@
+import 'package:analyzer/dart/analysis/features.dart';
+import 'package:analyzer/dart/analysis/utilities.dart';
 import 'package:build/build.dart';
 import 'package:build_test/build_test.dart';
 import 'package:flamingo_generator/flamingo_generator.dart';
 import 'package:logging/logging.dart';
+import 'package:pub_semver/pub_semver.dart';
 import 'package:test/test.dart';
 
 /// The declarations which the generator refers to by name.
 const _flamingo = '''
-class Document<T> {}
-class Model {}
+class Document<T> {
+  Document({
+    String? id,
+    String? documentPath,
+    String? collectionPath,
+    CollectionReference<Object>? collectionRef,
+    Map<String, dynamic>? values,
+  });
+  String get id => '';
+  String get documentPath => '';
+  String get collectionPath => '';
+  CollectionReference<Object> get collectionRef => CollectionReference();
+}
+class Model {
+  Model({Map<String, dynamic>? values});
+}
+class Helper {
+  static const Object unspecified = Object();
+}
 class StorageFile {}
 class Timestamp {
   Timestamp();
@@ -38,14 +58,16 @@ Future<_Result> _generate(
   bool hasPart = true,
   Map<String, String> others = const {},
   String import = '',
+  String flamingo = _flamingo,
+  Map<String, dynamic> options = const {},
 }) async {
   final readerWriter = TestReaderWriter(rootPackage: 'a');
   await readerWriter.testing.loadIsolateSources();
   final warnings = <String>[];
   await testBuilder(
-    fieldValueBuilder(BuilderOptions.empty),
+    fieldValueBuilder(BuilderOptions(options)),
     {
-      'flamingo|lib/flamingo.dart': _flamingo,
+      'flamingo|lib/flamingo.dart': flamingo,
       for (final MapEntry(:key, :value) in others.entries) 'a|lib/$key': value,
       'a|lib/user.dart':
           '$_imports$import\n'
@@ -273,9 +295,11 @@ class User extends Document<User> {
         result.output,
         allOf(
           _containsCode(
-            "doc.lists = data['lists'] != null ? {for (final MapEntry(key: k0, value: e0) in (data['lists'] as Map<dynamic, dynamic>).entries) k0 as String: [for (final dynamic e1 in e0 as List<dynamic>) (e1 as num).toInt()]} : null;",
+            "doc.lists = data['lists'] != null ? {for (final e0 in (data['lists'] as Map<dynamic, dynamic>).entries) e0.key as String: [for (final dynamic e1 in e0.value as List<dynamic>) (e1 as num).toInt()]} : null;",
           ),
-          _containsCode('k1 as String: (e1 as num?)?.toDouble()} } : {};'),
+          _containsCode(
+            'e1.key as String: (e1.value as num?)?.toDouble()} } : {};',
+          ),
           _containsCode("if (data['dates'] != null) { doc.dates = {"),
           _containsCode('(e1 as Timestamp).toDate()'),
         ),
@@ -463,20 +487,20 @@ class User extends Document<User> {
         allOf([
           _containsCode('Address()..tags ='),
           _containsCode(
-            'switch (this.lists) { final v0? => {for (final MapEntry(key: k0, value: e0) in v0.entries) k0: [...e0]}, null => null }',
+            'Helper.copyNullable(this.lists, (v0) => {for (final e0 in v0.entries) e0.key: [...e0.value]})',
           ),
           _containsCode(
-            '{for (final MapEntry(key: k0, value: e0) in this.raw.entries) k0: Helper.copyValue(e0)}',
+            '{for (final e0 in this.raw.entries) e0.key: Helper.copyValue(e0.value)}',
           ),
           _containsCode('? {...this.tags} :'),
           _containsCode('? this.point.copy() :'),
           _containsCode(
-            'switch (this.home) { final v0? => AddressCopyWithExtension(v0).copyWith(), null => null }',
+            'Helper.copyNullable(this.home, (v0) => AddressCopyWithExtension(v0).copyWith())',
           ),
           _containsCode(
             '[for (final e0 in this.others) AddressCopyWithExtension(e0).copyWith()]',
           ),
-          _containsCode('final v0? => v0.copy()'),
+          _containsCode('Helper.copyNullable(this.file, (v0) => v0.copy())'),
         ]),
       );
     });
@@ -507,6 +531,42 @@ class User extends Document<User> {
           'User Function() get copyWith => () => User()..copyMetadata(this) '
           '..isSelected = this.isSelected .._cache = [...this._cache] '
           '..counter.setCount(this.counter.count);',
+        ),
+      );
+    });
+
+    test('Should not replace the sub collections of the copy', () async {
+      final result = await _generate('''
+class User extends Document<User> {
+  Collection<User>? friends;
+  Counter? counter;
+}
+''');
+      expect(
+        result.output,
+        _containsCode(
+          '=> User()..copyMetadata(this) '
+          '..counter?.setCount(this.counter?.count ?? 0);',
+        ),
+      );
+    });
+
+    // They can refer to the owner, so copying them can be endless.
+    test('Should share the models without the annotation', () async {
+      final result = await _generate('''
+class Tree extends Model {
+  @ModelField()
+  List<Tree> children = [];
+  Tree? parent;
+}
+''');
+      expect(
+        result.output,
+        allOf(
+          _containsCode(
+            '[for (final e0 in this.children) TreeCopyWithExtension(e0).copyWith()]',
+          ),
+          _containsCode('..parent = this.parent;'),
         ),
       );
     });
@@ -555,10 +615,90 @@ class User extends Document<User> {
       );
     });
 
+    test('Should give the reference which the constructor accepts', () async {
+      for (final (parameters, arguments) in [
+        ('super.id', 'id: this.id'),
+        (
+          'super.id, super.collectionPath',
+          'id: this.id, collectionPath: this.collectionPath',
+        ),
+        (
+          'super.id, super.collectionPath, super.collectionRef',
+          'id: this.id, collectionRef: this.collectionRef',
+        ),
+        ('super.id, super.documentPath', 'id: this.id'),
+        ('required super.documentPath', 'documentPath: this.documentPath'),
+        // The types are different from those of the document.
+        ('super.id, CollectionReference<int>? collectionRef', 'id: this.id'),
+        ('int? id', ''),
+      ]) {
+        final result = await _generate(
+          'class User extends Document<User> { User({$parameters}); }',
+        );
+        expect(
+          result.output,
+          _containsCode('=> User($arguments)..copyMetadata(this)'),
+          reason: parameters,
+        );
+      }
+    });
+
+    test('Should take over the final fields', () async {
+      final result = await _generate('''
+class User extends Document<User> {
+  User({this.isAdmin = false, this.labels = const [], this.level = 1});
+  final bool isAdmin;
+  final List<String> labels;
+  int level;
+}
+''');
+      expect(
+        result.output,
+        _containsCode(
+          'User(isAdmin: this.isAdmin, labels: [...this.labels]) '
+          '..copyMetadata(this)..level = this.level;',
+        ),
+      );
+    });
+
+    test('Should give the value to the super parameter', () async {
+      final result = await _generate('''
+abstract class Base extends Model {
+  Base({required this.level});
+  int level;
+}
+class User extends Base {
+  User({required super.level});
+}
+''');
+      expect(
+        result.output,
+        _containsCode('=> User(level: this.level)..level = this.level;'),
+      );
+    });
+
     test('Should not be generated if it can not be compiled', () async {
       for (final body in [
         'class User extends Document<User> { User(String name); }',
         'class User extends Document<User> { User.named(); }',
+        '''
+class User extends Document<User> {
+  factory User() => _instance;
+  User._();
+  static final _instance = User._();
+}''',
+        // The type of the parameter is different from that of the field.
+        '''
+class User extends Document<User> {
+  User({required String this.name});
+  String? name;
+}''',
+        // The value of the final field is lost.
+        '''
+class User extends Document<User> {
+  User({bool isAdmin = false}) : _isAdmin = isAdmin;
+  final bool _isAdmin;
+}''',
         'abstract class User extends Document<User> {}',
         'class User<T> extends Document<T> {}',
         'class User { @Field() String? name; }',
@@ -568,6 +708,80 @@ class User extends Document<User> {
         expect(result.output, isNot(contains('copyWith')), reason: body);
         expect(result.warnings, isEmpty);
       }
+    });
+
+    test('Should not be generated if the file has its own one', () async {
+      for (final extension in [
+        'extension UserX on User { User copyWith() => User(); }',
+        'extension UserX on User { User Function() get copyWith => User.new; }',
+        'extension UserCopyWithExtension on User {}',
+      ]) {
+        final result = await _generate(
+          'class User extends Document<User> {} $extension',
+        );
+        expect(
+          result.output,
+          isNot(contains('CopyWithExtension')),
+          reason: extension,
+        );
+      }
+      final result = await _generate(
+        'class User extends Document<User> {} '
+        'extension UserX on User { void copy() {} }',
+      );
+      expect(result.output, _containsCode('extension UserCopyWithExtension'));
+    });
+
+    test('Should not be generated by the option', () async {
+      final result = await _generate(
+        'class User extends Document<User> {}',
+        options: {'copy_with': false},
+      );
+      expect(result.output, _containsCode(r'_$toData(User'));
+      expect(result.output, isNot(contains('copyWith')));
+    });
+
+    test('Should not be generated for the old version of flamingo', () async {
+      final result = await _generate(
+        'class User extends Document<User> {}',
+        flamingo: _flamingo.replaceFirst(
+          'static const Object unspecified',
+          '//',
+        ),
+      );
+      expect(result.output, _containsCode(r'_$toData(User'));
+      expect(result.output, isNot(contains('copyWith')));
+    });
+
+    // The generated code uses the language version of the app.
+    test('Should not use the syntax of Dart 3', () async {
+      final result = await _generate('''
+class Address extends Model {}
+class User extends Document<User> {
+  @Field()
+  Map<String, List<int>>? lists;
+  @Field()
+  Map<String, Map<String, double?>> maps = {};
+  @ModelField()
+  Map<String, Address>? homes;
+  @ModelField()
+  List<Address>? others;
+}
+''');
+      expect(result.output, isNot(contains('MapEntry(')));
+      expect(result.output, isNot(contains('=> switch')));
+      expect(result.output, isNot(contains('? switch')));
+      expect(
+        parseString(
+          content: result.output!,
+          featureSet: FeatureSet.fromEnableFlags2(
+            sdkLanguageVersion: Version(2, 18, 0),
+            flags: const [],
+          ),
+          throwIfDiagnostics: false,
+        ).errors,
+        isEmpty,
+      );
     });
 
     group('Model in another file', () {
@@ -585,6 +799,7 @@ class Address extends Model {
       Future<String?> generate(
         String import, {
         String model = address,
+        Map<String, String> others = const {},
       }) async {
         final result = await _generate(
           'class User extends Document<User> { @ModelField() Address? home; }',
@@ -592,6 +807,7 @@ class Address extends Model {
             'address.dart': model,
             'models.dart': "export 'address.dart';",
             'only.dart': "export 'address.dart' show Address;",
+            ...others,
           },
           import: import,
         );
@@ -621,6 +837,28 @@ class Address extends Model {
           expect(
             await generate(import),
             isNot(contains('CopyWithExtension')),
+            reason: import,
+          );
+        }
+      });
+
+      test('Should not be ambiguous', () async {
+        final other = address.replaceFirst('address.', 'other.');
+        for (final (import, isGenerated) in [
+          ("import 'address.dart'; import 'other.dart';", false),
+          ("import 'address.dart'; import 'other.dart' hide Address;", false),
+          (
+            "import 'address.dart'; "
+                "import 'other.dart' hide Address, AddressCopyWithExtension;",
+            true,
+          ),
+          ("import 'address.dart'; import 'models.dart';", true),
+        ]) {
+          expect(
+            await generate(import, others: {'other.dart': other}),
+            isGenerated
+                ? contains('AddressCopyWithExtension(v0)')
+                : isNot(contains('CopyWithExtension')),
             reason: import,
           );
         }

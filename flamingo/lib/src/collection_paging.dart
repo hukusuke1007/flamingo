@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 import 'model/document.dart';
@@ -21,8 +23,7 @@ class CollectionPaging<T extends Document<T>> {
   final T Function(DocumentSnapshot<Map<String, dynamic>>) decode;
   DocumentSnapshot<Map<String, dynamic>>? _startAfterDocument;
 
-  /// Incremented by [load], so [loadMore] which was called before it does not
-  /// change the position.
+  /// Incremented by [load], to ignore [loadMore] which was called before it.
   int _loadCount = 0;
 
   /// [loadMore] waits for this to start from the correct position.
@@ -35,6 +36,9 @@ class CollectionPaging<T extends Document<T>> {
   }) => _request(_loadFirst(++_loadCount, source, fromCache));
 
   /// Loads the next page. It waits if the previous page is loading.
+  ///
+  /// Returns the empty list if there are no more documents, or if [load] is
+  /// called before this is completed, because the first page is shown again.
   Future<List<T>> loadMore({
     Source source = Source.serverAndCache,
   }) {
@@ -43,8 +47,9 @@ class CollectionPaging<T extends Document<T>> {
   }
 
   Future<List<T>> _request(Future<List<T>> request) {
-    _lastRequest = request.then<void>((_) {}, onError: (Object _) {});
-    return request;
+    final completer = Completer<void>();
+    _lastRequest = completer.future;
+    return request.whenComplete(completer.complete);
   }
 
   Future<List<T>> _loadFirst(
@@ -53,11 +58,12 @@ class CollectionPaging<T extends Document<T>> {
     void Function(List<T>)? fromCache,
   ) async {
     Future<List<T>> load(Source source) async {
-      final documents = await _load(source);
+      final snapshots = await _load(source);
+      final documents = snapshots.map(decode).toList();
       if (loadCount == _loadCount) {
-        _startAfterDocument = documents.lastOrNull;
+        _startAfterDocument = snapshots.lastOrNull;
       }
-      return documents.map(decode).toList();
+      return documents;
     }
 
     if (fromCache != null) {
@@ -73,14 +79,22 @@ class CollectionPaging<T extends Document<T>> {
   }
 
   Future<List<T>> _loadNext(int loadCount, Source source) async {
-    final documents = await _load(
+    if (loadCount != _loadCount) {
+      return [];
+    }
+    final snapshots = await _load(
       source,
       startAfterDocument: _startAfterDocument,
     );
-    if (loadCount == _loadCount && documents.isNotEmpty) {
-      _startAfterDocument = documents.last;
+    if (loadCount != _loadCount) {
+      return [];
     }
-    return documents.map(decode).toList();
+    // The position is not changed if [decode] fails, not to skip the page.
+    final documents = snapshots.map(decode).toList();
+    if (snapshots.isNotEmpty) {
+      _startAfterDocument = snapshots.last;
+    }
+    return documents;
   }
 
   Future<List<DocumentSnapshot<Map<String, dynamic>>>> _load(

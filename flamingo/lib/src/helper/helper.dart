@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import '../../flamingo.dart';
+import '../model/increment.dart' show SavingIncrements;
 
 /// The functions which are used by the generated code.
 class Helper {
@@ -35,6 +36,7 @@ class Helper {
     if (entity == null) {
       return;
     }
+    SavingIncrements.onWrite(entity);
     if (entity.isClearValue) {
       data[fieldName] = entity is Increment<double> ? 0.0 : 0;
     } else {
@@ -263,6 +265,14 @@ class Helper {
   /// argument from null.
   static const Object unspecified = _Unspecified();
 
+  /// Returns null if [value] is null. Otherwise returns the result of [copy].
+  ///
+  /// This is used by the generated `copyWith`.
+  static R? copyNullable<T extends Object, R extends Object>(
+    T? value,
+    R Function(T value) copy,
+  ) => value != null ? copy(value) : null;
+
   /// Copies [value] and the maps and lists in it.
   ///
   /// The copy has the types which Firestore returns, `Map<String, dynamic>` and
@@ -275,6 +285,7 @@ class Helper {
       for (final MapEntry(:key, :value) in value.entries) key: copyValue(value),
     },
     List() => <dynamic>[for (final dynamic e in value) copyValue(e)],
+    Set() => value.toSet(),
     _ => value,
   };
 

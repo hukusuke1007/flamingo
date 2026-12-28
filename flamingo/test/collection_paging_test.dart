@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flamingo/flamingo.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -68,19 +70,67 @@ void main() {
       expect(query.requests.last.startAfter, isNull);
     });
 
-    test('Should ignore the position of loadMore before load', () async {
+    test('Should ignore loadMore before load', () async {
       await load(['0', '1']);
       final more = paging.loadMore();
       await pumpEventQueue();
       final moreRequest = query.requests.last;
       await load(['0', '1']);
       moreRequest.complete(['2', '3']);
-      expect(_ids(await more), ['2', '3']);
+      expect(await more, isEmpty);
 
       // The first page is shown again, so the next is the second page.
       paging.loadMore().ignore();
       await pumpEventQueue();
       expect(query.requests.last.startAfter, '1');
+    });
+
+    test('Should not load more if load is called again', () async {
+      await load(['0', '1']);
+      final first = paging.load();
+      final firstRequest = query.requests.last;
+      final more = paging.loadMore();
+      final second = paging.load();
+      query.requests.last.complete(['0', '1']);
+      firstRequest.complete(['a', 'b']);
+      expect(_ids(await second), ['0', '1']);
+      expect(await more, isEmpty);
+      await first;
+      expect(query.requests, hasLength(3));
+
+      // The first load, which completed later, does not change the position.
+      paging.loadMore().ignore();
+      await pumpEventQueue();
+      expect(query.requests.last.startAfter, '1');
+    });
+
+    test('Should load the same page again if decode fails', () async {
+      var isFailed = false;
+      paging = CollectionPaging<_User>(
+        query: query,
+        limit: 2,
+        decode: (snap) =>
+            isFailed ? throw const FormatException() : _User(snapshot: snap),
+      );
+      await load(['0', '1']);
+      isFailed = true;
+      final failed = expectLater(paging.loadMore(), throwsFormatException);
+      await pumpEventQueue();
+      query.requests.last.complete(['2', '3']);
+      await failed;
+      paging.loadMore().ignore();
+      await pumpEventQueue();
+      expect(query.requests.last.startAfter, '1');
+    });
+
+    test('Should report the error even if the result is not used', () async {
+      final errors = <Object>[];
+      await runZonedGuarded(() async {
+        unawaited(paging.load());
+        query.requests.last.completer.completeError(Exception());
+        await pumpEventQueue();
+      }, (error, _) => errors.add(error));
+      expect(errors, [isException]);
     });
 
     test('Should call fromCache only once if it throws', () async {
@@ -218,10 +268,19 @@ void main() {
       final errors = <Object>[];
       listener.data.listen((_) {}, onError: errors.add);
       listener.fetch();
-      query.listeners.single.controller.addError(const FormatException());
+      query.listeners.single.add([
+        FakeDocumentChange.added('a', 0),
+        FakeDocumentChange.added('b', 1),
+      ]);
+      listener.loadMore();
+      query.listeners.last.controller.addError(const FormatException());
       await pumpEventQueue();
       expect(errors, [isFormatException]);
-      expect(listener.data.value, isEmpty);
+      expect(_ids(listener.data.value), ['a', 'b']);
+
+      // It is not loading any more, so it can be loaded again.
+      listener.loadMore();
+      expect(query.listeners, hasLength(3));
     });
   });
 }

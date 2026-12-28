@@ -1,4 +1,5 @@
 import '../flamingo.dart';
+import 'model/increment.dart' show SavingIncrements;
 
 /// The interface of [Batch].
 abstract class BatchRepository {
@@ -57,7 +58,8 @@ abstract class BatchRepository {
 
   /// Commits the batch, and calls `onCompleted` of the documents.
   ///
-  /// If it fails, `createdAt` and `updatedAt` of the documents are restored.
+  /// If it fails, `createdAt`, `updatedAt` and the increments of the documents
+  /// are restored.
   /// If `onCompleted` throws an error, it is rethrown after all of them are
   /// called. The documents are already saved in this case.
   Future<void> commit();
@@ -85,16 +87,26 @@ class Batch implements BatchRepository {
     final nowAt = Timestamp.now();
     final createdAt = document.createdAt ?? nowAt;
     final documentReference = reference ?? document.reference;
-    _batchFor(documentReference).set(
-      documentReference,
-      <String, dynamic>{
-        ...document.toData(),
-        document.createdFieldValueKey: createdAt,
-        document.updatedFieldValueKey: nowAt,
-      },
-      SetOptions(merge: true),
+    final writeBatch = _batchFor(documentReference);
+    final increments = SavingIncrements.record(
+      document.toData,
+      (data) => writeBatch.set(
+        documentReference,
+        <String, dynamic>{
+          ...data,
+          document.createdFieldValueKey: createdAt,
+          document.updatedFieldValueKey: nowAt,
+        },
+        SetOptions(merge: true),
+      ),
     );
-    _add(document, ExecuteType.create, createdAt: createdAt, updatedAt: nowAt);
+    _add(
+      document,
+      ExecuteType.create,
+      createdAt: createdAt,
+      updatedAt: nowAt,
+      increments: increments,
+    );
   }
 
   @override
@@ -104,15 +116,20 @@ class Batch implements BatchRepository {
   }) {
     final nowAt = Timestamp.now();
     final documentReference = reference ?? document.reference;
-    _batchFor(documentReference).update(documentReference, <String, dynamic>{
-      ...document.toData(),
-      document.updatedFieldValueKey: nowAt,
-    });
+    final writeBatch = _batchFor(documentReference);
+    final increments = SavingIncrements.record(
+      document.toData,
+      (data) => writeBatch.update(documentReference, <String, dynamic>{
+        ...data,
+        document.updatedFieldValueKey: nowAt,
+      }),
+    );
     _add(
       document,
       ExecuteType.update,
       createdAt: document.createdAt,
       updatedAt: nowAt,
+      increments: increments,
     );
   }
 
@@ -184,6 +201,9 @@ class Batch implements BatchRepository {
       }
       rethrow;
     }
+    for (final item in documents) {
+      item.increments?.commit();
+    }
     (Object, StackTrace)? error;
     for (final item in documents) {
       try {
@@ -191,6 +211,9 @@ class Batch implements BatchRepository {
       } on Object catch (e, stackTrace) {
         error ??= (e, stackTrace);
       }
+    }
+    for (final item in documents) {
+      item.increments?.close();
     }
     if (error case (final e, final stackTrace)) {
       Error.throwWithStackTrace(e, stackTrace);
@@ -220,6 +243,7 @@ class Batch implements BatchRepository {
     ExecuteType executeType, {
     required Timestamp? createdAt,
     required Timestamp? updatedAt,
+    SavingIncrements? increments,
   }) {
     _batchDocument.add(
       _BatchDocument(
@@ -228,6 +252,7 @@ class Batch implements BatchRepository {
         previousCreatedAt: document.createdAt,
         previousUpdatedAt: document.updatedAt,
         updatedAt: updatedAt,
+        increments: increments,
       ),
     );
     document.setAt(createdAt: createdAt, updatedAt: updatedAt);
@@ -241,6 +266,7 @@ class _BatchDocument {
     required this.previousCreatedAt,
     required this.previousUpdatedAt,
     required this.updatedAt,
+    required this.increments,
   });
 
   final Document<dynamic> document;
@@ -248,9 +274,12 @@ class _BatchDocument {
   final Timestamp? previousCreatedAt;
   final Timestamp? previousUpdatedAt;
   final Timestamp? updatedAt;
+  final SavingIncrements? increments;
 
-  /// Restores the timestamps, unless they were changed after this was added.
+  /// Restores the increments, and the timestamps unless they were changed after
+  /// this was added.
   void restore() {
+    increments?.rollback();
     if (identical(document.updatedAt, updatedAt)) {
       document.setAt(
         createdAt: previousCreatedAt,

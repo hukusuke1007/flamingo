@@ -43,8 +43,8 @@ extension PostCopyWithExtension on Post {
   /// Returns the copy with the specified values. Null can be specified to clear
   /// the value.
   ///
-  /// Changing the copy does not affect the original, because the lists, the
-  /// maps and the models in it are also copied.
+  /// The lists, the sets, the maps and the models of the annotated fields are
+  /// also copied, so changing them in the copy does not affect the original.
   Post Function({StorageFile? file, List<StorageFile>? files}) get copyWith =>
       ({
         Object? file = Helper.unspecified,
@@ -52,15 +52,12 @@ extension PostCopyWithExtension on Post {
       }) => Post(id: this.id)
         ..copyMetadata(this)
         ..file = identical(file, Helper.unspecified)
-            ? switch (this.file) {
-                final v0? => v0.copy(),
-                null => null,
-              }
+            ? Helper.copyNullable(this.file, (v0) => v0.copy())
             : file as StorageFile?
         ..files = identical(files, Helper.unspecified)
-            ? switch (this.files) {
-                final v0? => [for (final e0 in v0) e0.copy()],
-                null => null,
-              }
+            ? Helper.copyNullable(
+                this.files,
+                (v0) => [for (final e0 in v0) e0.copy()],
+              )
             : files as List<StorageFile>?;
 }

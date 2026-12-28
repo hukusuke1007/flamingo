@@ -75,6 +75,7 @@ class FakeWriteBatch extends Fake implements WriteBatch {
   @override
   Future<void> commit() async {
     isCommitted = true;
+    await Future<void>.value();
     if (error case final error?) {
       throw error;
     }
@@ -265,6 +266,9 @@ class FakeDocumentChange extends Fake implements DocumentChange<Json> {
 class FakeStorage extends Fake implements FirebaseStorage {
   final List<FakeUploadTask> tasks = [];
   final List<String> deletedPaths = [];
+
+  /// The error code of [Reference.delete].
+  String? deleteError;
   String? emulator;
 
   @override
@@ -301,11 +305,11 @@ class FakeReference extends Fake implements Reference {
 
   @override
   Future<void> delete() async {
-    if (_storage.deletedPaths.contains(fullPath)) {
-      throw FirebaseException(
-        plugin: 'firebase_storage',
-        code: 'object-not-found',
-      );
+    final error = _storage.deletedPaths.contains(fullPath)
+        ? 'object-not-found'
+        : _storage.deleteError;
+    if (error != null) {
+      throw FirebaseException(plugin: 'firebase_storage', code: error);
     }
     _storage.deletedPaths.add(fullPath);
   }

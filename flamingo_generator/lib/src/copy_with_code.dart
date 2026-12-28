@@ -15,36 +15,52 @@ const _counterChecker = TypeChecker.typeNamedLiterally(
   'Counter',
   inPackage: 'flamingo',
 );
+const _collectionChecker = TypeChecker.typeNamedLiterally(
+  'Collection',
+  inPackage: 'flamingo',
+);
 
 /// Returns the extension which has `copyWith` of [class$].
 ///
 /// Returns the empty string if the generated code can't create or copy it.
+///
+/// The generated code must not use the syntax of Dart 3, because the language
+/// version of the app can be older than that of this package.
 String copyWithCode(ClassElement class$) {
-  final reason = _reasonNotCopyable(class$);
+  final reason = _isSupported(class$.library)
+      ? _reasonNotCopyable(class$)
+      : 'it requires flamingo 5.0.0 or later';
   if (reason != null) {
     log.info('copyWith of ${class$.name} is not generated because $reason.');
     return '';
   }
-  final fields = _CopiedField.of(class$);
+  final fields = _ClassField.of(class$);
   final parameters = fields.where((f) => f.isParameter);
   final types = parameters.map((f) => '${f.type.getDisplayString()} ${f.name}');
   final defaults = parameters.map(
     (f) => 'Object? ${f.name} = Helper.unspecified',
   );
+  final arguments = _ConstructorArguments.of(class$, fields).values;
   return '''
   extension ${_extensionName(class$)} on ${class$.name} {
     /// Returns the copy with the specified values. Null can be specified to clear
     /// the value.
     ///
-    /// Changing the copy does not affect the original, because the lists, the
-    /// maps and the models in it are also copied.
+    /// The lists, the sets, the maps and the models of the annotated fields are
+    /// also copied, so changing them in the copy does not affect the original.
     ${class$.name} Function(${_named(types)}) get copyWith =>
         (${_named(defaults)}) =>
-            ${class$.name}(${_constructorArguments(class$)!.join(', ')})
+            ${class$.name}(${arguments.join(', ')})
               ${documentChecker.isAssignableFrom(class$) ? '..copyMetadata(this)' : ''}
               ${fields.map(_assignment).join('\n')};
   }
   ''';
+}
+
+/// Whether [library] uses the version of flamingo which `copyWith` requires.
+bool _isSupported(LibraryElement library) {
+  final helper = library.firstFragment.scope.lookup('Helper').getter;
+  return helper is ClassElement && helper.getField('unspecified') != null;
 }
 
 String _named(Iterable<String> parameters) =>
@@ -53,14 +69,17 @@ String _named(Iterable<String> parameters) =>
 String _extensionName(InterfaceElement class$) =>
     '${class$.name}CopyWithExtension';
 
-String _assignment(_CopiedField f) {
+String _assignment(_ClassField f) {
   final name = f.name;
   if (f.isCounter) {
     return f.type.nullabilitySuffix == NullabilitySuffix.question
         ? '..$name?.setCount(this.$name?.count ?? 0)'
         : '..$name.setCount(this.$name.count)';
   }
-  final copy = _copy(f.type, 'this.$name', f.class$.library);
+  if (!f.isAssigned) {
+    return '';
+  }
+  final copy = _copyField(f);
   if (!f.isParameter) {
     return '..$name = $copy';
   }
@@ -70,29 +89,33 @@ String _assignment(_CopiedField f) {
       '? $copy : $name$cast';
 }
 
+/// The models without the annotation are not copied, because they can refer to
+/// the owner or to other fields.
+String _copyField(_ClassField f) =>
+    _copy(f.type, 'this.${f.name}', isModelCopied: f.isAnnotated);
+
 /// The code to copy [value]. It is [value] itself if the type is immutable, or
 /// if it is unknown how to copy.
 String _copy(
   DartType type,
-  String value,
-  LibraryElement library, [
+  String value, {
+  required bool isModelCopied,
   int depth = 0,
-]) {
-  final isNullable = type.nullabilitySuffix == NullabilitySuffix.question;
-  final source = isNullable ? 'v$depth' : value;
-  final copy = _copyNotNull(type, source, library, depth);
-  if (copy == source) {
-    return value;
+}) {
+  if (type.nullabilitySuffix == NullabilitySuffix.question) {
+    final local = 'v$depth';
+    final copy = _copyNotNull(type, local, isModelCopied, depth);
+    return copy == local
+        ? value
+        : 'Helper.copyNullable($value, ($local) => $copy)';
   }
-  return isNullable
-      ? 'switch ($value) { final $source? => $copy, null => null }'
-      : copy;
+  return _copyNotNull(type, value, isModelCopied, depth);
 }
 
 String _copyNotNull(
   DartType type,
   String value,
-  LibraryElement library,
+  bool isModelCopied,
   int depth,
 ) {
   if (type is DynamicType) {
@@ -102,31 +125,32 @@ String _copyNotNull(
     return 'Helper.copyValue($value) as Object';
   }
   if (isCollection(type)) {
-    final element = 'e$depth';
+    final local = 'e$depth';
+    final element = type.isDartCoreMap ? '$local.value' : local;
     final copy = _copy(
       (type as InterfaceType).typeArguments.last,
       element,
-      library,
-      depth + 1,
+      isModelCopied: isModelCopied,
+      depth: depth + 1,
     );
+    final isSame = copy == element;
     if (type.isDartCoreMap) {
-      return copy == element
+      return isSame
           ? '{...$value}'
-          : '{for (final MapEntry(key: k$depth, value: $element) '
-                'in $value.entries) k$depth: $copy}';
+          : '{for (final $local in $value.entries) $local.key: $copy}';
     }
-    final elements = copy == element
+    final elements = isSame
         ? '...$value'
-        : 'for (final $element in $value) $copy';
+        : 'for (final $local in $value) $copy';
     return type.isDartCoreSet ? '{$elements}' : '[$elements]';
   }
   if (_copyableChecker.isExactlyType(type)) {
     return '$value.copy()';
   }
   final class$ = type.element;
-  if (class$ is ClassElement &&
-      modelChecker.isAssignableFrom(class$) &&
-      _reasonNotCopyableFrom(library, class$, {}) == null) {
+  if (isModelCopied &&
+      class$ is ClassElement &&
+      modelChecker.isAssignableFrom(class$)) {
     // The extension is written explicitly because the model can have its own
     // `copyWith`.
     return '${_extensionName(class$)}($value).copyWith()';
@@ -146,21 +170,34 @@ String? _reasonNotCopyable(ClassElement class$, [Set<Element>? visited]) {
   if (class$.isAbstract || class$.typeParameters.isNotEmpty) {
     return 'it is abstract or generic';
   }
-  if (!hasGeneratedPart(class$.library)) {
+  final library = class$.library;
+  if (!hasGeneratedPart(library)) {
     return 'the part directive is missing';
   }
-  if (_constructorArguments(class$) == null) {
-    return 'the unnamed constructor has required parameters other than fields';
+  final hasOwn = library.extensions.any(
+    (e) =>
+        e.name == _extensionName(class$) ||
+        e.extendedType.element == class$ &&
+            (e.getMethod('copyWith') != null ||
+                e.getGetter('copyWith') != null),
+  );
+  if (hasOwn && _isSamePackage(library, visited?.first.library ?? library)) {
+    return 'the file already has an extension for it';
   }
-  for (final f in _CopiedField.of(class$).where((f) => f.isAnnotated)) {
-    if (!f.isAssignable) {
+  final fields = _ClassField.of(class$);
+  final problem = _ConstructorArguments.of(class$, fields).problem;
+  if (problem != null) {
+    return problem;
+  }
+  for (final f in fields.where((f) => f.isAnnotated)) {
+    if (!f.isAssigned) {
       return '${f.name} is not accessible';
     }
-    if (!_isNameable(f.type, class$.library)) {
+    if (!_isNameable(f.type, library)) {
       return 'the type of ${f.name} is not imported without a prefix';
     }
     for (final model in _models(f.type)) {
-      final reason = _reasonNotCopyableFrom(class$.library, model, classes);
+      final reason = _reasonNotCopyableFrom(library, model, classes);
       if (reason != null) {
         return '${f.name} has ${model.name}, which is not copied because '
             '$reason';
@@ -177,18 +214,21 @@ String? _reasonNotCopyableFrom(
   Set<Element> visited,
 ) {
   final name = _extensionName(model);
-  if (!_isVisible(name, model.library, library)) {
-    return '$name is not imported';
+  if (!_isVisible(model, library)) {
+    return '$name is not imported, or is imported from two or more files';
   }
   // The code of other packages is not generated by this build, so it can be the
   // code of the old version.
-  final isSamePackage =
-      library.uri.pathSegments.first == model.library.uri.pathSegments.first;
-  if (!isSamePackage && !model.library.extensions.any((e) => e.name == name)) {
-    return '$name does not exist';
+  if (!_isSamePackage(library, model.library)) {
+    return model.library.extensions.any((e) => e.name == name)
+        ? null
+        : '$name does not exist';
   }
   return _reasonNotCopyable(model, visited);
 }
+
+bool _isSamePackage(LibraryElement a, LibraryElement b) =>
+    a.uri.pathSegments.first == b.uri.pathSegments.first;
 
 Iterable<ClassElement> _models(DartType type) sync* {
   final element = type.element;
@@ -200,32 +240,47 @@ Iterable<ClassElement> _models(DartType type) sync* {
   }
 }
 
-/// Whether [name] of [target] can be used in [library]. The namespace of the
-/// analyzer can't be used because [name] is not generated yet.
-bool _isVisible(String name, LibraryElement target, LibraryElement library) {
+/// Whether the extension of [model] can be used in [library]. The namespace of
+/// the analyzer can't be used because the extension is not generated yet.
+bool _isVisible(ClassElement model, LibraryElement library) {
+  final name = _extensionName(model);
   final visited = <LibraryElement>{};
+  // The files which have the class of the same name can have the extension of
+  // the same name.
+  final providers = <LibraryElement>{};
   bool isShown(List<NamespaceCombinator> combinators) => combinators.every(
     (combinator) => switch (combinator) {
       ShowElementCombinator(:final shownNames) => shownNames.contains(name),
       HideElementCombinator(:final hiddenNames) => !hiddenNames.contains(name),
     },
   );
-  bool isExportedFrom(LibraryElement? library) =>
-      library != null &&
-      (library == target ||
-          visited.add(library) &&
-              library.firstFragment.libraryExports.any(
-                (e) =>
-                    isShown(e.combinators) && isExportedFrom(e.exportedLibrary),
-              ));
-  return library == target ||
-      !name.startsWith('_') &&
-          library.firstFragment.libraryImports.any(
-            (i) =>
-                i.prefix == null &&
-                isShown(i.combinators) &&
-                isExportedFrom(i.importedLibrary),
-          );
+  void visit(LibraryElement? library) {
+    if (library == null || !visited.add(library)) {
+      return;
+    }
+    final class$ = library.getClass(model.name!);
+    if (class$ != null && flamingoClassChecker.isAssignableFrom(class$)) {
+      providers.add(library);
+    }
+    for (final export in library.firstFragment.libraryExports) {
+      if (isShown(export.combinators)) {
+        visit(export.exportedLibrary);
+      }
+    }
+  }
+
+  if (library == model.library) {
+    return true;
+  }
+  if (name.startsWith('_')) {
+    return false;
+  }
+  for (final import in library.firstFragment.libraryImports) {
+    if (import.prefix == null && isShown(import.combinators)) {
+      visit(import.importedLibrary);
+    }
+  }
+  return providers.length == 1 && providers.single == model.library;
 }
 
 /// Whether [type] can be written in [library].
@@ -241,121 +296,216 @@ bool _isNameable(DartType type, LibraryElement library) => switch (type) {
   _ => false,
 };
 
-/// Returns null if the generated code can't call the constructor.
+/// The arguments to create the copy by the unnamed constructor.
 ///
-/// The reference is also set by `copyMetadata`, but [class$] can throw an error
-/// or refer to the wrong document if the constructor does not get them.
-List<String>? _constructorArguments(ClassElement class$) {
-  final constructor = class$.unnamedConstructor;
-  if (constructor == null) {
-    return null;
-  }
-  final isDocument = documentChecker.isAssignableFrom(class$);
-  final parameters = constructor.formalParameters;
-  // They can't be specified together with `id` or `collectionRef`.
-  const paths = {'documentPath', 'collectionPath'};
-  final isPathRequired = parameters.any(
-    (p) => p.isRequired && paths.contains(p.name),
-  );
-  final arguments = <String>[];
-  for (final p in parameters) {
-    final isReference =
-        isDocument &&
-        switch (p.name) {
-          'id' => p.type.isDartCoreString,
-          'documentPath' ||
-          'collectionPath' => p.type.isDartCoreString && p.isRequired,
-          'collectionRef' => p.type.element?.name == 'CollectionReference',
-          _ => false,
-        };
-    final field = p is FieldFormalParameterElement ? p.field : null;
-    final String value;
-    if (isReference && (p.isRequired || p.isNamed && !isPathRequired)) {
-      value = 'this.${p.name}';
-    } else if (p.isRequired) {
-      if (field == null) {
-        return null;
-      }
-      value = 'this.${field.name}';
-    } else {
-      continue;
+/// The reference is set by `copyMetadata`, but it is also given to the
+/// constructor if possible, because the constructor can use it.
+class _ConstructorArguments {
+  const _ConstructorArguments._(this.values, [this.problem]);
+
+  factory _ConstructorArguments.of(
+    ClassElement class$,
+    List<_ClassField> fields,
+  ) {
+    final constructor = class$.unnamedConstructor;
+    if (constructor == null || constructor.isFactory) {
+      return const _ConstructorArguments._(
+        [],
+        'it does not have the unnamed constructor, or it is a factory',
+      );
     }
-    arguments.add(p.isNamed ? '${p.name}: $value' : value);
+    final typeSystem = class$.library.typeSystem;
+    final parameters = constructor.formalParameters;
+    final references = _references(class$, parameters);
+    final fieldsByName = {for (final f in fields) f.name: f};
+    final values = <String>[];
+    final passedFields = <_ClassField>{};
+    // Whether the constructor gets a value which is unknown to this.
+    var isUnknown = false;
+    var canPassPositional = true;
+    for (final p in parameters) {
+      final field = fieldsByName[_fieldOf(p)?.name];
+      final String value;
+      if (references[p.name] case final type?
+          when typeSystem.isAssignableTo(type, p.type)) {
+        value = 'this.${p.name}';
+      } else if (field != null &&
+          field.isAccessible &&
+          typeSystem.isAssignableTo(field.type, p.type) &&
+          (p.isRequired || (p.isNamed ? field.isFinal : canPassPositional))) {
+        passedFields.add(field);
+        value = field.isFinal ? _copyField(field) : 'this.${field.name}';
+      } else if (p.isRequired) {
+        return _ConstructorArguments._(
+          const [],
+          'it is unknown what to give to the parameter ${p.name} of the '
+          'constructor',
+        );
+      } else {
+        canPassPositional = canPassPositional && p.isNamed;
+        isUnknown =
+            isUnknown ||
+            !_documentParameters.contains(p.name) &&
+                !(field?.isAssigned ?? false);
+        continue;
+      }
+      values.add(p.isNamed ? '${p.name}: $value' : value);
+    }
+    if (isUnknown) {
+      for (final f in fields) {
+        if (f.isFinal &&
+            !f.isSubCollection &&
+            !f.element.hasInitializer &&
+            !passedFields.contains(f)) {
+          return _ConstructorArguments._(
+            const [],
+            'the final field ${f.name} can not be copied',
+          );
+        }
+      }
+    }
+    return _ConstructorArguments._(values);
   }
-  return arguments;
+
+  static const _documentParameters = {
+    'id',
+    'documentPath',
+    'collectionPath',
+    'collectionRef',
+    'snapshot',
+    'values',
+  };
+
+  final List<String> values;
+
+  /// Why the constructor can't be used. It is null if it can be used.
+  final String? problem;
+
+  /// The types of the values to be given to the parameters of `Document`.
+  ///
+  /// Some of them can't be specified together.
+  static Map<String, DartType> _references(
+    ClassElement class$,
+    List<FormalParameterElement> parameters,
+  ) {
+    final document = class$.allSupertypes
+        .where(documentChecker.isExactlyType)
+        .firstOrNull;
+    if (document == null) {
+      return const {};
+    }
+    final accepted = {for (final p in parameters) p.name};
+    final required = {
+      for (final p in parameters)
+        if (p.isRequired) p.name,
+    };
+    final Set<String> names;
+    if (required.contains('documentPath')) {
+      names = {'documentPath'};
+    } else if (accepted.contains('collectionRef') &&
+        !required.contains('collectionPath')) {
+      names = {'id', 'collectionRef'};
+    } else {
+      names = {'id', 'collectionPath'};
+    }
+    return {
+      for (final getter in document.getters)
+        if (names.contains(getter.name)) getter.name!: getter.returnType,
+    };
+  }
+
+  /// The field which is initialized by [parameter], such as `this.name` and
+  /// `super.name`.
+  static FieldElement? _fieldOf(FormalParameterElement? parameter) =>
+      switch (parameter?.baseElement) {
+        FieldFormalParameterElement(:final field) => field,
+        SuperFormalParameterElement(:final superConstructorParameter) =>
+          _fieldOf(superConstructorParameter),
+        _ => null,
+      };
 }
 
-/// The field which is assigned to the copy, including the inherited one.
-class _CopiedField {
-  const _CopiedField._(
-    this.class$,
+/// The instance field of the class to be copied, including the inherited one.
+class _ClassField {
+  const _ClassField._(
     this.element,
     this.type, {
+    required this.isAccessible,
     required this.isAnnotated,
-    required this.isCounter,
+    required this.isSubCollection,
   });
 
-  /// The class to be copied, which can be a subclass of the class which has
-  /// [element].
-  final ClassElement class$;
   final FieldElement element;
   final DartType type;
+
+  /// Whether the generated code can use this. The private field of the class in
+  /// another file can't be used.
+  final bool isAccessible;
 
   /// Whether this has the annotation except SubCollection.
   final bool isAnnotated;
 
-  /// Whether this is Counter of SubCollection, which is created by the
-  /// constructor without the count.
-  final bool isCounter;
+  /// The sub collections refer to the document, so the constructor of the copy
+  /// has to create them.
+  final bool isSubCollection;
 
   String get name => element.name!;
 
-  bool get isAssignable =>
-      element.setter != null &&
-      (!element.isPrivate || element.library == class$.library);
+  bool get isFinal => element.setter == null;
+
+  /// Counter is created without the count.
+  bool get isCounter => isAccessible && _counterChecker.isExactlyType(type);
+
+  /// It is unknown whether the late field without the annotation is initialized.
+  bool get isAssigned =>
+      isAccessible &&
+      !isFinal &&
+      !isSubCollection &&
+      (isAnnotated || !element.isLate);
 
   /// The name of the named parameter can't be private.
   bool get isParameter => isAnnotated && !element.isPrivate;
 
-  static List<_CopiedField> of(ClassElement class$) {
-    final fields = <String, _CopiedField>{};
+  static List<_ClassField> of(ClassElement class$) {
+    final fields = <String, _ClassField>{};
     for (final type in _hierarchy(class$)) {
       final annotated = AnnotatedFields.of(type.element);
       final subCollections = {
         for (final f in annotated.subCollections) f.element,
       };
       final others = {
-        for (final f in annotated.all)
-          if (!subCollections.contains(f.element)) f.element,
+        for (final f in [
+          ...annotated.fields,
+          ...annotated.models,
+          ...annotated.storages,
+        ])
+          f.element,
       };
       for (final element in type.element.fields) {
-        final getter = type.getters.where((g) => g.name == element.name);
+        final getter = type.getters
+            .where((g) => g.name == element.name)
+            .firstOrNull;
         if (element.isStatic ||
             element.isOriginGetterSetter ||
             element.isAbstract ||
-            getter.isEmpty) {
+            getter == null) {
           continue;
         }
-        final field = _CopiedField._(
-          class$,
-          element,
-          getter.first.returnType,
-          isAnnotated: others.contains(element),
-          isCounter:
-              subCollections.contains(element) &&
-              _counterChecker.isExactlyType(element.type),
+        final fieldType = getter.returnType;
+        fields.putIfAbsent(
+          element.name!,
+          () => _ClassField._(
+            element,
+            fieldType,
+            isAccessible:
+                !element.isPrivate || element.library == class$.library,
+            isAnnotated: others.contains(element),
+            isSubCollection:
+                subCollections.contains(element) ||
+                _counterChecker.isExactlyType(fieldType) ||
+                _collectionChecker.isExactlyType(fieldType),
+          ),
         );
-        // The constructor creates the sub collections. It is unknown whether
-        // the late field without the annotation is initialized.
-        final isCopied =
-            field.isAnnotated ||
-            field.isCounter ||
-            field.isAssignable &&
-                !element.isLate &&
-                !subCollections.contains(element);
-        if (isCopied) {
-          fields.putIfAbsent(field.name, () => field);
-        }
       }
     }
     return fields.values.toList();

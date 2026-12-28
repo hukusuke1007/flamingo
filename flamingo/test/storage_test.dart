@@ -76,6 +76,31 @@ void main() {
     ]);
   });
 
+  test('deleteWithDoc should not change the document if it fails', () async {
+    storageInstance.deleteError = 'unauthorized';
+    final file = StorageFile(name: 'a', path: 'path/a', url: 'url');
+    await expectLater(
+      storage.deleteWithDoc(FakeDocumentReference('users/a'), 'file', file),
+      throwsA(isA<FirebaseException>()),
+    );
+    expect(file.isDeleted, isFalse);
+    expect((firestoreInstance as FakeFirestore).batches, isEmpty);
+  });
+
+  test('StorageFile should not share the nested maps of the caller', () {
+    final nested = <String, dynamic>{'key': 1};
+    final file = StorageFile(
+      name: 'a',
+      path: 'b',
+      url: 'c',
+      additionalData: <String, dynamic>{'nested': nested},
+    );
+    nested['key'] = 2;
+    expect(file.additionalData, {
+      'nested': {'key': 1},
+    });
+  });
+
   test('StorageFile.copy should not share the maps', () {
     final file = StorageFile(
       name: 'a',

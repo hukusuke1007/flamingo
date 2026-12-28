@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:cupertino_ui/cupertino_ui.dart';
+import 'package:flutter/rendering.dart';
 
 /// Pull to refresh and infinite loading for [slivers].
 class PullToRefresh extends StatefulWidget {
@@ -26,9 +27,23 @@ class PullToRefresh extends StatefulWidget {
 class _PullToRefreshState extends State<PullToRefresh> {
   bool _isLoadingMore = false;
 
-  bool _onScroll(ScrollUpdateNotification notification) {
+  /// Whether [_loadMore] was already called for the current scroll. The end is
+  /// notified repeatedly while the list bounces.
+  bool _isEndNotified = false;
+
+  bool _onScroll(ScrollNotification notification) {
     final metrics = notification.metrics;
-    if (metrics.maxScrollExtent > 0 && metrics.extentAfter == 0) {
+    if (notification is UserScrollNotification) {
+      // It is notified only when the user starts to scroll.
+      if (notification.direction == ScrollDirection.reverse) {
+        _isEndNotified = false;
+      }
+    } else if (notification is ScrollUpdateNotification &&
+        !_isEndNotified &&
+        metrics.extentAfter == 0 &&
+        // The list which does not fill the screen can also be scrolled.
+        (metrics.maxScrollExtent > 0 || metrics.outOfRange)) {
+      _isEndNotified = true;
       // The state can't be changed while handling the notification.
       unawaited(Future(_loadMore));
     }
@@ -52,7 +67,7 @@ class _PullToRefreshState extends State<PullToRefresh> {
 
   @override
   Widget build(BuildContext context) =>
-      NotificationListener<ScrollUpdateNotification>(
+      NotificationListener<ScrollNotification>(
         onNotification: _onScroll,
         child: CustomScrollView(
           physics: const BouncingScrollPhysics(
