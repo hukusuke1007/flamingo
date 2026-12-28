@@ -75,7 +75,19 @@ Execute build_runner.
 dart run build_runner build
 ```
 
-`user.flamingo.dart` is generated. See [the example](https://github.com/hukusuke1007/flamingo/tree/master/flamingo_generator/example).
+`user.flamingo.dart` is generated. It has the code to convert the model, the keys of the fields such as `UserKey.name.value`, and `copyWith`.
+
+```dart
+// The original is not changed. The lists, the maps and the models are also copied.
+final copy = user.copyWith(name: 'hoge');
+
+// Null clears the value.
+final cleared = user.copyWith(name: null);
+```
+
+`copyWith` is not generated in some cases, such as for an abstract class. The reason is written in the generated file. `copy_with: false` of `build.yaml` disables it. See [the details](https://github.com/hukusuke1007/flamingo#copy-a-model).
+
+See [the example](https://github.com/hukusuke1007/flamingo/tree/master/flamingo_generator/example).
 
 ## build.yaml
 

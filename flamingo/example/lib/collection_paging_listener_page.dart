@@ -2,11 +2,10 @@ import 'dart:async';
 
 import 'package:flamingo/flamingo.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pull_to_refresh_flutter3/pull_to_refresh_flutter3.dart';
 
 import 'model/user.dart';
+import 'pull_to_refresh.dart';
 import 'user_tile.dart';
-import 'widgets.dart';
 
 class CollectionPagingListenerPage extends StatefulWidget {
   const CollectionPagingListenerPage({super.key});
@@ -18,7 +17,6 @@ class CollectionPagingListenerPage extends StatefulWidget {
 
 class _CollectionPagingListenerPageState
     extends State<CollectionPagingListenerPage> {
-  final _refreshController = RefreshController();
   final _collectionPagingListener = CollectionPagingListener<User>(
     query: User().collectionRef.orderBy('updatedAt', descending: true),
     initialLimit: 20,
@@ -33,11 +31,15 @@ class _CollectionPagingListenerPageState
     super.initState();
     _collectionPagingListener
       ..fetch()
-      ..data.listen((items) {
-        if (mounted) {
-          setState(() => _items = items);
-        }
-      })
+      ..data.listen(
+        (items) {
+          if (mounted) {
+            setState(() => _items = items);
+          }
+        },
+        // The error of Firestore, such as permission-denied
+        onError: (Object error) => print('error: $error'),
+      )
       ..docChanges.listen((changes) {
         for (final DocumentChangeData(:doc, :docChange) in changes) {
           print(
@@ -52,7 +54,6 @@ class _CollectionPagingListenerPageState
   @override
   void dispose() {
     unawaited(_collectionPagingListener.dispose());
-    _refreshController.dispose();
     super.dispose();
   }
 
@@ -61,18 +62,15 @@ class _CollectionPagingListenerPageState
     appBar: AppBar(
       title: Text('Paging Listener (${_items.length})'),
     ),
-    body: PagingView(
-      controller: _refreshController,
-      onRefresh: _refreshController.refreshCompleted,
-      onLoading: () {
-        _collectionPagingListener.loadMore();
-        _refreshController.loadComplete();
-      },
-      child: ListView.builder(
-        itemCount: _items.length,
-        itemBuilder: (context, index) =>
-            UserTile(index: index, user: _items[index]),
-      ),
+    body: PullToRefresh(
+      onLoadMore: () async => _collectionPagingListener.loadMore(),
+      slivers: [
+        SliverList.builder(
+          itemCount: _items.length,
+          itemBuilder: (context, index) =>
+              UserTile(index: index, user: _items[index]),
+        ),
+      ],
     ),
     floatingActionButton: const AddUserButton(),
   );

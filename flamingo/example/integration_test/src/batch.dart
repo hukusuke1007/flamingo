@@ -101,10 +101,20 @@ void main() {
     expect(await load(), isNull);
   });
 
-  test('Should call onCompleted after the commit', () async {
+  test('Should restore timestamps if the commit fails', () async {
+    final user = User(collectionRef: deniedCollection);
+    final batch = Batch()..save(user);
+    expect(user.createdAt, isNotNull);
+    await expectLater(batch.commit(), throwsA(isPermissionDenied));
+    expect(user.createdAt, isNull);
+    expect(user.updatedAt, isNull);
+  });
+
+  test('Should update the increment after the commit', () async {
     final card = CreditCard()..point.incrementValue = 1;
     final batch = Batch()..save(card);
-    expect(card.point.incrementValue, 1);
+    expect(card.point.value, isNull);
+    expect(card.point.promisedValue, 1);
     await batch.commit();
     expect(card.point.incrementValue, isNull);
     expect(card.point.value, 1);

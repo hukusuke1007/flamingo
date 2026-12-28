@@ -52,3 +52,47 @@ void _$fromData(MapSample doc, Map<String, dynamic> data) {
     'listStrMap',
   );
 }
+
+extension MapSampleCopyWithExtension on MapSample {
+  /// Returns the copy with the specified values. Null can be specified to clear
+  /// the value.
+  ///
+  /// The lists, the sets, the maps and the models of the annotated fields are
+  /// also copied, so changing them in the copy does not affect the original.
+  MapSample Function({
+    Map<String, String>? strMap,
+    Map<String, int>? intMap,
+    Map<String, double>? doubleMap,
+    Map<String, bool>? boolMap,
+    List<Map<String, String>>? listStrMap,
+  })
+  get copyWith =>
+      ({
+        Object? strMap = Helper.unspecified,
+        Object? intMap = Helper.unspecified,
+        Object? doubleMap = Helper.unspecified,
+        Object? boolMap = Helper.unspecified,
+        Object? listStrMap = Helper.unspecified,
+      }) => MapSample(id: this.id, collectionRef: this.collectionRef)
+        ..copyMetadata(this)
+        ..strMap = identical(strMap, Helper.unspecified)
+            ? Helper.copyNullable(this.strMap, (v0) => {...v0})
+            : strMap as Map<String, String>?
+        ..intMap = identical(intMap, Helper.unspecified)
+            ? Helper.copyNullable(this.intMap, (v0) => {...v0})
+            : intMap as Map<String, int>?
+        ..doubleMap = identical(doubleMap, Helper.unspecified)
+            ? Helper.copyNullable(this.doubleMap, (v0) => {...v0})
+            : doubleMap as Map<String, double>?
+        ..boolMap = identical(boolMap, Helper.unspecified)
+            ? Helper.copyNullable(this.boolMap, (v0) => {...v0})
+            : boolMap as Map<String, bool>?
+        ..listStrMap = identical(listStrMap, Helper.unspecified)
+            ? Helper.copyNullable(
+                this.listStrMap,
+                (v0) => [
+                  for (final e0 in v0) {...e0},
+                ],
+              )
+            : listStrMap as List<Map<String, String>>?;
+}

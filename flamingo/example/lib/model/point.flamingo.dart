@@ -45,3 +45,23 @@ void _$fromData(Point doc, Map<String, dynamic> data) {
     defaultValue: null,
   );
 }
+
+extension PointCopyWithExtension on Point {
+  /// Returns the copy with the specified values. Null can be specified to clear
+  /// the value.
+  ///
+  /// The lists, the sets, the maps and the models of the annotated fields are
+  /// also copied, so changing them in the copy does not affect the original.
+  Point Function({int? pointInt, double? pointDouble}) get copyWith =>
+      ({
+        Object? pointInt = Helper.unspecified,
+        Object? pointDouble = Helper.unspecified,
+      }) => Point(id: this.id, collectionRef: this.collectionRef)
+        ..copyMetadata(this)
+        ..pointInt = identical(pointInt, Helper.unspecified)
+            ? this.pointInt
+            : pointInt as int?
+        ..pointDouble = identical(pointDouble, Helper.unspecified)
+            ? this.pointDouble
+            : pointDouble as double?;
+}

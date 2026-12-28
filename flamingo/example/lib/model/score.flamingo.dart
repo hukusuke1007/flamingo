@@ -35,3 +35,19 @@ Map<String, dynamic> _$toData(Score doc) {
 void _$fromData(Score doc, Map<String, dynamic> data) {
   doc.userId = Helper.valueFromKey<String?>(data, 'userId', defaultValue: null);
 }
+
+extension ScoreCopyWithExtension on Score {
+  /// Returns the copy with the specified values. Null can be specified to clear
+  /// the value.
+  ///
+  /// The lists, the sets, the maps and the models of the annotated fields are
+  /// also copied, so changing them in the copy does not affect the original.
+  Score Function({String? userId}) get copyWith =>
+      ({Object? userId = Helper.unspecified}) => Score(id: this.id)
+        ..copyMetadata(this)
+        ..userId = identical(userId, Helper.unspecified)
+            ? this.userId
+            : userId as String?
+        ..counter.setCount(this.counter.count)
+        ..numShards = this.numShards;
+}

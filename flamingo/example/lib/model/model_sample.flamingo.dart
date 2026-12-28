@@ -53,3 +53,47 @@ void _$fromData(ModelSample doc, Map<String, dynamic> data) {
   );
   doc.file = Helper.storageFile(data, 'file');
 }
+
+extension ModelSampleCopyWithExtension on ModelSample {
+  /// Returns the copy with the specified values. Null can be specified to clear
+  /// the value.
+  ///
+  /// The lists, the sets, the maps and the models of the annotated fields are
+  /// also copied, so changing them in the copy does not affect the original.
+  ModelSample Function({
+    String? name,
+    List<String>? strList,
+    Map<String, String>? strMap,
+    List<Map<String, String>>? listStrMap,
+    StorageFile? file,
+  })
+  get copyWith =>
+      ({
+        Object? name = Helper.unspecified,
+        Object? strList = Helper.unspecified,
+        Object? strMap = Helper.unspecified,
+        Object? listStrMap = Helper.unspecified,
+        Object? file = Helper.unspecified,
+      }) => ModelSample(id: this.id, collectionRef: this.collectionRef)
+        ..copyMetadata(this)
+        ..name = identical(name, Helper.unspecified)
+            ? this.name
+            : name as String?
+        ..strList = identical(strList, Helper.unspecified)
+            ? Helper.copyNullable(this.strList, (v0) => [...v0])
+            : strList as List<String>?
+        ..strMap = identical(strMap, Helper.unspecified)
+            ? Helper.copyNullable(this.strMap, (v0) => {...v0})
+            : strMap as Map<String, String>?
+        ..listStrMap = identical(listStrMap, Helper.unspecified)
+            ? Helper.copyNullable(
+                this.listStrMap,
+                (v0) => [
+                  for (final e0 in v0) {...e0},
+                ],
+              )
+            : listStrMap as List<Map<String, String>>?
+        ..file = identical(file, Helper.unspecified)
+            ? Helper.copyNullable(this.file, (v0) => v0.copy())
+            : file as StorageFile?;
+}

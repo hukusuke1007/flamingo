@@ -1,13 +1,13 @@
 import '../base.dart';
 
+/// The class which is saved as a map in the document.
 class Model extends Base {
-  Model({this.values}) {
+  /// Creates the model from [values] if it is not null.
+  Model({Map<String, dynamic>? values}) {
     if (values != null) {
-      fromData(values!);
+      fromData(values);
     }
   }
-
-  final Map<String, dynamic>? values;
 
   /// Data for save
   Map<String, dynamic> toData() => <String, dynamic>{};

@@ -1,6 +1,5 @@
 import 'package:flamingo/flamingo.dart';
 import 'package:flamingo_example/model/user.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'utils.dart';
@@ -44,7 +43,7 @@ void main() {
       return User(snapshot: snapshot).name;
     });
     expect(name, 'hoge');
-  }, skip: kIsWeb);
+  });
 
   test('Should not write if the handler throws', () async {
     final user = User()..name = 'hoge';

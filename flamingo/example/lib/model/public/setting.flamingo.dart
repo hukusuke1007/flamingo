@@ -37,3 +37,18 @@ void _$fromData(Setting doc, Map<String, dynamic> data) {
     defaultValue: null,
   );
 }
+
+extension SettingCopyWithExtension on Setting {
+  /// Returns the copy with the specified values. Null can be specified to clear
+  /// the value.
+  ///
+  /// The lists, the sets, the maps and the models of the annotated fields are
+  /// also copied, so changing them in the copy does not affect the original.
+  Setting Function({bool? isEnable}) get copyWith =>
+      ({Object? isEnable = Helper.unspecified}) =>
+          Setting(id: this.id, collectionRef: this.collectionRef)
+            ..copyMetadata(this)
+            ..isEnable = identical(isEnable, Helper.unspecified)
+                ? this.isEnable
+                : isEnable as bool?;
+}

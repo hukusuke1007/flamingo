@@ -2,12 +2,21 @@ import 'dart:math';
 
 import '../flamingo.dart';
 
+/// The interface of [DistributedCounter].
 abstract class DistributedCounterRepository {
+  /// Creates the shards. If they already exist, the count is reset to 0.
   Future<void> create(Counter counter);
+
+  /// Adds [count], which is 1 by default, to one of the shards.
   Future<void> increment(Counter counter, {int count});
+
+  /// Returns the sum of the shards, and sets it to [counter].
   Future<int> load(Counter counter);
 }
 
+/// The counter which is divided into shards, to be updated frequently.
+///
+/// https://firebase.google.com/docs/firestore/solutions/counters
 class DistributedCounter implements DistributedCounterRepository {
   @override
   Future<void> create(Counter counter) =>
@@ -33,7 +42,7 @@ class DistributedCounter implements DistributedCounterRepository {
     String collectionName,
     int numShards,
   ) async {
-    final batch = firestoreInstance.batch()
+    final batch = ref.firestore.batch()
       ..set(
         ref,
         <String, dynamic>{'numShards': numShards},
@@ -66,10 +75,10 @@ class DistributedCounter implements DistributedCounterRepository {
   }
 
   Future<int> _load(DocumentReference ref, String collectionName) async {
-    var totalCount = 0;
     final snapshot = await ref.collection(collectionName).get();
-    // ignore: avoid_function_literals_in_foreach_calls
-    snapshot.docs.forEach((item) => totalCount += item.get('count') as int);
-    return totalCount;
+    return snapshot.docs.fold<int>(
+      0,
+      (total, item) => total + (item.get('count') as num).toInt(),
+    );
   }
 }

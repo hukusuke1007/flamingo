@@ -33,3 +33,18 @@ Map<String, dynamic> _$toData(Item doc) {
 void _$fromData(Item doc, Map<String, dynamic> data) {
   doc.name = Helper.valueFromKey<String?>(data, 'name', defaultValue: null);
 }
+
+extension ItemCopyWithExtension on Item {
+  /// Returns the copy with the specified values. Null can be specified to clear
+  /// the value.
+  ///
+  /// The lists, the sets, the maps and the models of the annotated fields are
+  /// also copied, so changing them in the copy does not affect the original.
+  Item Function({String? name}) get copyWith =>
+      ({Object? name = Helper.unspecified}) =>
+          Item(id: this.id, collectionRef: this.collectionRef)
+            ..copyMetadata(this)
+            ..name = identical(name, Helper.unspecified)
+                ? this.name
+                : name as String?;
+}

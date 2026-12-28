@@ -35,10 +35,4 @@ class AppUser extends Document<AppUser> {
 
   @override
   void fromData(Map<String, dynamic> data) => _$fromData(this, data);
-
-  /// Call after create, update, delete.
-  @override
-  void onCompleted(ExecuteType executeType) {
-    newMessagesCount = newMessagesCount.onRefresh();
-  }
 }

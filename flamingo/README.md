@@ -1,71 +1,104 @@
 # Flamingo
 
-Flamingo is a firebase firestore model framework library.
+[![pub package](https://img.shields.io/pub/v/flamingo.svg)](https://pub.dev/packages/flamingo)
+[![license: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/hukusuke1007/flamingo/blob/master/LICENSE)
 
-[https://pub.dev/packages/flamingo](https://pub.dev/packages/flamingo)
+Flamingo is a model framework for Cloud Firestore and Cloud Storage in Flutter. Write a class with annotations, and read and write it as a document with types.
 
-[日本語ドキュメント](https://github.com/hukusuke1007/flamingo/blob/master/README_j.md)
+[日本語ドキュメント](https://github.com/hukusuke1007/flamingo/blob/master/README_ja.md)
 
-## Example code
-See the example directory for a complete sample app using flamingo.
+```dart
+final documentAccessor = DocumentAccessor();
 
-[example](https://github.com/hukusuke1007/flamingo/tree/master/flamingo/example)
+final user = User()..name = 'hoge';
+await documentAccessor.save(user);
 
-## Installation
-
-Add this to your package's pubspec.yaml file:
-
-```
-dependencies:
-  flamingo:
-  flamingo_annotation:
-
-dev_dependencies:
-  build_runner:
-  flamingo_generator:
+final loaded = await documentAccessor.load<User>(User(id: user.id));
+print(loaded?.name); // hoge
 ```
 
+- **Typed models:** the code to convert the data, the field keys and `copyWith` are generated.
+- **Reading and writing:** documents, batches, transactions and the cache.
+- **Lists:** paging, and paging with real-time updates.
+- **Files:** upload to Cloud Storage, and save the information in the document.
+- **Counters:** increments on the server, and distributed counters.
 
-## Setup
-Please check Setup of cloud_firestore.<br>
-[https://pub.dev/packages/cloud_firestore](https://pub.dev/packages/cloud_firestore#setup)
+## Contents
 
-## Usage
+- [Getting started](#getting-started)
+- [Models](#models)
+- [Read and write](#read-and-write)
+- [Lists](#lists)
+- [Real-time updates](#real-time-updates)
+- [Nested models](#nested-models)
+- [Sub collections](#sub-collections)
+- [Files](#files)
+- [Increment](#increment)
+- [Distributed counter](#distributed-counter)
+- [Test with the emulators](#test-with-the-emulators)
+- [Upgrade](#upgrade)
 
-Adding a initializeApp code to main.dart.
+## Getting started
 
-### Initialize
+Flutter 3.44 or later is required. Android, iOS, macOS, web and Windows are supported. The tests run on Android, iOS and web.
+
+### 1. Install
+
+[Add Firebase to your Flutter app](https://firebase.google.com/docs/flutter/setup), and add the packages.
+
+```sh
+flutter pub add flamingo flamingo_annotation dev:build_runner dev:flamingo_generator
+```
+
+| Package | |
+| --- | --- |
+| [flamingo](https://pub.dev/packages/flamingo) | The library. It also exports cloud_firestore and firebase_storage |
+| [flamingo_annotation](https://pub.dev/packages/flamingo_annotation) | The annotations for the fields |
+| [flamingo_generator](https://pub.dev/packages/flamingo_generator) | Generates the code from the annotations |
+
+### 2. Initialize
+
+`firebase_options.dart` is created by `flutterfire configure`.
 
 ```dart
 import 'package:flamingo/flamingo.dart';
+import 'package:flutter/widgets.dart';
 
-void main() async {
+import 'firebase_options.dart';
+
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await Flamingo.initializeApp();
-  ...
+  await Flamingo.initializeApp(
+    options: DefaultFirebaseOptions.currentPlatform,
+  );
+  runApp(const MyApp());
 }
 ```
 
-### Create Model
-Create class that inherited **Document**. And add json mapping code into override functions.
+If you specify `rootPath`, the collections of the models are created under the document, such as `version/1/user/{id}` by `rootPath: 'version/1'`. It is not used for `collectionPath` and `documentPath`, which are the paths from the root of Firestore.
 
-Can be used flamingo_generator. Automatically create code for mapping JSON.
+### 3. Create a model
+
+Write one model in a file.
 
 ```dart
+// user.dart
 import 'package:flamingo/flamingo.dart';
 import 'package:flamingo_annotation/flamingo_annotation.dart';
 
 part 'user.flamingo.dart';
 
 class User extends Document<User> {
-  User({
-    String? id,
-    DocumentSnapshot<Map<String, dynamic>>? snapshot,
-    Map<String, dynamic>? values,
-  }) : super(id: id, snapshot: snapshot, values: values);
+  User({super.id, super.snapshot, super.values, super.collectionRef});
+
+  @override
+  String get modelName => 'user';
 
   @Field()
   String? name;
+
+  @Field()
+  List<String> tags = [];
 
   @override
   Map<String, dynamic> toData() => _$toData(this);
@@ -75,77 +108,109 @@ class User extends Document<User> {
 }
 ```
 
-Annotation list.
+### 4. Generate the code
 
-- @Field()
-- @StorageField()
-- @ModelField()
-- @SubCollection()
-
-Execute build runner to generate data mapping JSON.
-
-```
+```sh
 dart run build_runner build
 ```
 
-It will be generated the following code.
+`user.flamingo.dart` is created. It is necessary to run this again after you change the model.
+
+## Models
+
+### Annotations
+
+| Annotation | Field |
+| --- | --- |
+| `@Field()` | `String`, `int`, `double`, `bool`, `Timestamp`, `DateTime`, `List`, `Set` and `Map` of them, and [`Increment`](#increment) |
+| `@ModelField()` | [Nested models](#nested-models) |
+| `@StorageField()` | [Files](#files) |
+| `@SubCollection()` | [Sub collections](#sub-collections) and [distributed counters](#distributed-counter). Only the key is generated |
+
+The keys of the fields are generated as an enum. Use them for queries.
 
 ```dart
-// GENERATED CODE - DO NOT MODIFY BY HAND
-// dart format width=80
-
-// ignore_for_file: type=lint
-
-part of 'user.dart';
-
-// **************************************************************************
-// FieldValueGenerator
-// **************************************************************************
-
-/// Field value key
-enum UserKey { name }
-
-extension UserKeyExtension on UserKey {
-  String get value {
-    switch (this) {
-      case UserKey.name:
-        return 'name';
-    }
-  }
-}
-
-/// For save data
-Map<String, dynamic> _$toData(User doc) {
-  final data = <String, dynamic>{};
-  Helper.writeNotNull(data, 'name', doc.name);
-
-  return data;
-}
-
-/// For load data
-void _$fromData(User doc, Map<String, dynamic> data) {
-  doc.name = Helper.valueFromKey<String?>(data, 'name', defaultValue: null);
-}
+final query = User().collectionRef.where(UserKey.name.value, isEqualTo: 'hoge');
 ```
 
-#### Fields which cannot be null
+### Null and initial values
 
-If the type of a field is non-nullable, the initial value is used when the value does not exist in Firestore.
+| | |
+| --- | --- |
+| The value does not exist in Firestore | The field becomes null. If the type is not nullable, it becomes the initial value, such as `[]` of `List<String> tags = [];`. The field is not changed if the initial value is given by the constructor or is a static member of the class |
+| The field is null when you save it | It is **not** written, so the value in Firestore remains. To write null, use `@Field(isWriteNotNull: false)` |
+
+### Collection name
+
+A model is saved in the collection of `modelName`. The default is the class name in lower case, but the class name is changed by the release build for web and `--obfuscate`. Override `modelName` to support them. Otherwise `UnsupportedError` is thrown in those builds.
+
+The constructor can also specify the reference.
+
+| Argument | Reference |
+| --- | --- |
+| `id` | The document of the ID. It is generated automatically if it is omitted |
+| `collectionRef`, `collectionPath` | The document in the collection |
+| `documentPath` | The document of the path |
 
 ```dart
-@Field()
-bool isEnabled = false;
-
-@Field()
-List<String> tags = [];
+final user = User(id: 'userId');
+print(user.documentPath); // user/userId
+print(user.collectionPath); // user
 ```
 
-#### [Option] build.yaml
+### Copy a model
 
-If you set build.yaml in the root of the project, the automatic generation will be faster.
+The fields are mutable. Use `copyWith`, which is generated for each model, to get a changed copy without affecting the original.
 
-https://github.com/hukusuke1007/flamingo/blob/master/flamingo/example/build.yaml
+```dart
+final user = User()
+  ..name = 'hoge'
+  ..tags = ['a'];
 
+final copy = user.copyWith(name: 'fuga');
+copy.tags.add('b');
+
+print(user.name); // hoge
+print(user.tags); // [a]
+print(copy.id == user.id); // true
+
+// Null clears the value of the copy.
+final cleared = user.copyWith(name: null);
+```
+
+- Lists, sets, maps, `Model`, `Increment` and `StorageFile` in the annotated fields are also copied. A nested model is copied as the declared type, so the fields which its subclass adds are lost.
+- The type arguments of the lists and the maps in `dynamic` and `Object` are not kept. For example, `List<String>` becomes `List<dynamic>`.
+- The copy refers to the same document, and takes over `createdAt` and `updatedAt`. `Flamingo.initializeApp` is necessary before you copy `Document`, because the reference is used.
+- The fields without the annotation are also copied, except `late` fields and the private fields of a superclass in another file. The models in them are shared with the original.
+- `final` fields are taken over by the constructor (`this.name`). Those with the initial value, such as `final items = <String>[];`, are created again. Those which are calculated from the elements of a `final` list, such as `first = tags.first`, are calculated again.
+- The annotated `late` fields have to be assigned before you call it.
+- `Collection` and `Counter` have to be created in the constructor, because they refer to the document. The count of `Counter` is taken over.
+- Saving the copy of `copyWith(name: null)` does not clear the value in Firestore, unless the field has `isWriteNotNull: false`. See [Null and initial values](#null-and-initial-values).
+
+`copyWith` is not generated in the following cases. The reason is written in `*.flamingo.dart`.
+
+- The class is abstract or generic.
+- The class does not have an unnamed constructor, or it is a factory.
+- The constructor has a required parameter other than the fields (`this.name`), `id`, `documentPath`, `collectionPath` and `collectionRef`.
+- The constructor calculates the value of a `final` field from a parameter other than the `final` fields, such as `isNew = id == null`, or assigns a `late final` field. A parameter for `Counter`, such as the number of the shards, is the same.
+- The class has another constructor, which can set a different value to a `final` field.
+- The file has your own extension of `copyWith` for the class.
+- A nested model does not have the generated `copyWith`, or it is not imported. If you import the model by `show`, add the extension, such as `show Address, AddressCopyWithExtension`.
+
+If your own extension in another file conflicts with it, disable the generation by `build.yaml` in the root of your project.
+
+```yaml
+targets:
+  $default:
+    builders:
+      flamingo_generator|field_value_generator:
+        options:
+          copy_with: false
+```
+
+### Generate the code faster
+
+Limit the target files by `build.yaml` in the root of your project.
 
 ```yaml
 targets:
@@ -154,350 +219,190 @@ targets:
       flamingo_generator|field_value_generator:
         generate_for:
           include:
-            - lib/model/*.dart
-            - lib/model/**/*.dart
+            - lib/model/**.dart
 ```
 
-### CRUD
+## Read and write
 
-Create instance the following code.
-
-```dart
-final user = User();
-print(user.id); // id: Automatically create document id;
-
-final user = User(id: 'userId');
-print(user.id); // id: 'userId'
-```
-
-Using DocumentAccessor or Batch or Transaction in order to CRUD.
+### A document
 
 ```dart
-final user = User()
-      ..name = 'hoge';
-
 final documentAccessor = DocumentAccessor();
 
-// save
+// Save
+final user = User()..name = 'hoge';
 await documentAccessor.save(user);
 
-// update
+// Load. It is null if the document does not exist.
+final loaded = await documentAccessor.load<User>(User(id: user.id));
+
+// Update
+user.name = 'fuga';
 await documentAccessor.update(user);
 
-// delete
+// Delete
 await documentAccessor.delete(user);
+```
 
-// Batch
+| | `save` | `update` |
+| --- | --- | --- |
+| The document does not exist | Creates it | Throws an error |
+| The fields which are not written | Remain | Remain |
+| Maps and nested models | Merged. The keys which you removed remain, unless the map becomes empty | Replaced |
+| `createdAt` | Set if the instance does not have it. Load the existing document before you save it | Not changed |
+| `updatedAt` | Set | Set |
+
+To write only some of the fields, use the keys.
+
+```dart
+await documentAccessor.updateRaw(
+  <String, dynamic>{UserKey.name.value: 'fuga'},
+  user.reference,
+  isTimestamp: true, // Updates updatedAt.
+);
+```
+
+### Cache
+
+```dart
+// The cache, or the server if it is not cached.
+final cached = await documentAccessor.loadCache<User>(User(id: 'userId'));
+
+// Show the cache first, and the latest data after that.
+final latest = await documentAccessor.load<User>(
+  User(id: 'userId'),
+  fromCache: (cache) => print(cache?.name),
+);
+print(latest?.name);
+```
+
+### Batch
+
+All of the writes succeed or fail together.
+
+```dart
 final batch = Batch()
-  ..save(user)
-  ..update(user);
-  ..delete(user);
+  ..save(User()..name = 'hoge')
+  ..update(user)
+  ..delete(User(id: 'userId'));
 await batch.commit();
 ```
 
-`createdAt` and `updatedAt` are set automatically. When a document which already has `createdAt` is saved again, `createdAt` is kept and only `updatedAt` is changed.
+If you do not commit the batch after adding documents, call `discard`. It restores `createdAt`, `updatedAt` and [`Increment`](#increment) of the documents.
 
-If save a document, please check firestore console.
+Override `onCompleted` of the model to do something after the commit. It is also called by `DocumentAccessor`.
 
-<a href="https://imgur.com/tlmwnrr"><img src="https://i.imgur.com/tlmwnrr.png" width="90%" /></a>
-
-
-And can be used field value key and save data by specific key.
+### Transaction
 
 ```dart
-final documentAccessor = DocumentAccessor();
-await documentAccessor.saveRaw(
-  <String, dynamic>{ UserKey.name.value: 'hogehoge' },
-  user.reference,
-);
-```
-
-Get a document.
-
-```dart
-final user = await documentAccessor.load<User>(User(id: 'userId'));
-```
-
-Get a document from cache.
-
-```dart
-final user = await documentAccessor.loadCache<User>(User(id: 'userId'));
-```
-
-Get a document from cache and server.
-
-```dart
-String name = 'Anonymous';
-
-final user = await documentAccessor.load<User>(
-  User(id: 'userId'),
-  fromCache: (cache) {
-    setState(() {
-      // 1. update state from cache
-      if (cache != null) {
-        name = cache.name;
-      }
-    });
-  },
-);
-setState(() {
-  // 2. update state from serverAndCache
-  if (user != null) {
-    name = user.name;
-  }
+await RunTransaction.scope<void>((transaction) async {
+  final snapshot = await transaction.get(user.reference);
+  final current = User(snapshot: snapshot);
+  transaction.update(user.reference, <String, dynamic>{
+    UserKey.name.value: '${current.name}!',
+  });
 });
 ```
 
-### Get Collection Documents 
+This is the transaction of cloud_firestore, so `createdAt`, `updatedAt` and `onCompleted` are not handled.
 
-#### CollectionPaging
-Can be used get and paging features of documents by CollectionPaging.
+## Lists
 
-Query of Collection.
+### Paging
+
+`CollectionPaging` loads the documents of a query page by page.
 
 ```dart
-final collectionPaging = CollectionPaging<User>(
+final paging = CollectionPaging<User>(
   query: User().collectionRef.orderBy('createdAt', descending: true),
   limit: 20,
-  decode: (snap) => User(snapshot: snap),
+  decode: (snapshot) => User(snapshot: snapshot),
 );
 
-// Load 
-List<User> items = await collectionPaging.load();
+final users = await paging.load();
 
-// LoadMore
-final _items = await collectionPaging.loadMore();
-items.addAll(_items);
+// The next page. It is empty if there are no more documents, or if load is called
+// again before it is completed.
+users.addAll(await paging.loadMore());
 ```
 
-Get a documents from cache and server.
+`load` also accepts `fromCache`. For a collection group, use `firestoreInstance.collectionGroup('user')` as the query.
+
+[Example](https://github.com/hukusuke1007/flamingo/blob/master/flamingo/example/lib/collection_paging_page.dart)
+
+### Paging with real-time updates
+
+`CollectionPagingListener` updates the loaded pages in real time.
 
 ```dart
-List<User> items = [];
-
-final _items = await collectionPaging.load(
-  fromCache: (caches) {
-    setState(() {
-      // 1. update state from cache
-      items = caches;
-    });
-  },
-);
-
-// 2. update state from serverAndCache
-setState(() {
-  items = _items;
-});
-```
-
-
-Query of CollectionGroup.
-
-```dart
-final collectionPaging = CollectionPaging<User>(
-  query: firestoreInstance
-    .collectionGroup('user')
-    .orderBy('createdAt', descending: true),
-  limit: 20,
-  decode: (snap) => User(snapshot: snap),
-);
-```
-
-[sample code](https://github.com/hukusuke1007/flamingo/blob/master/flamingo/example/lib/collection_paging_page.dart)
-
-#### CollectionPagingListener
-Can be used listener and paging features of documents by CollectionPagingListener.<br>
-
-```dart
-final collectionPagingListener = CollectionPagingListener<User>(
+final listener = CollectionPagingListener<User>(
   query: User().collectionRef.orderBy('updatedAt', descending: true),
   initialLimit: 20,
   pagingLimit: 20,
-  decode: (snap) => User(snapshot: snap),
+  decode: (snapshot) => User(snapshot: snapshot),
 );
 
-// Fetch to set listener.
-collectionPagingListener.fetch();
+// All of the loaded documents.
+listener.data.listen(
+  (users) => print(users.length),
+  onError: (Object error) => print(error),
+);
 
-final items = <User>[];
-
-// Get documents via listener. data is ValueStream.
-collectionPagingListener.data.listen((event) {
-    setState(() {
-      items = event;
-    });
-  });
-
-// Get document changes status and cache status.
-collectionPagingListener.docChanges.listen((event) {
-    for (var item in event) {
-      final change = item.docChange;
-      print('id: ${item.doc.id}, changeType: ${change.type}, oldIndex: ${change.oldIndex}, newIndex: ${change.newIndex} cache: ${change.doc.metadata.isFromCache}');
-    }
-  });
-
-// LoadMore. To load next page data.
-collectionPagingListener.loadMore();
-
-
-// Dispose.
-await collectionPagingListener.dispose();
-```
-
-[sample code](https://github.com/hukusuke1007/flamingo/blob/master/flamingo/example/lib/collection_paging_listener_page.dart)
-
-#### firestoreInstance
-Can be get documents in collection.
-
-```dart
-final path = Document.path<User>();
-final snapshot = await firestoreInstance.collection(path).get();
-
-// from snapshot
-final listA = snapshot.docs.map((item) => User(snapshot: item)).toList()
-  ..forEach((user) {
-    print(user.id); // user model.
-  });
-
-// from values.
-final listB = snapshot.docs.map((item) => User(id: item.id, values: item.data())).toList()
-  ..forEach((user) {
-    print(user.id); // user model.
-  });
-```
-
-### Snapshot Listener 
-
-Listen snapshot of document.
-
-```dart
-// Listen
-final user = User(id: '0')
-  ..name = 'hoge';
-
-final dispose = user.reference.snapshots().listen((snap) {
-  final user = User(snapshot: snap);
-  print('${user.id}, ${user.name}');
-});
-
-// Save, update, delete
-DocumentAccessor documentAccessor = DocumentAccessor();
-await documentAccessor.save(user);
-
-user.name = 'fuga';
-await documentAccessor.update(user);
-
-await documentAccessor.delete(user);
-
-await dispose.cancel();
-```
-
-Listen snapshot of collection documents. And can be used also CollectionPagingListener.
-
-
-```dart
-// Listen
-final path = Document.path<User>();
-final query = firestoreInstance.collection(path).limit(20);
-final dispose = query.snapshots().listen((querySnapshot) {
-  for (var change in querySnapshot.docChanges) {
-    if (change.type == DocumentChangeType.added ) {
-      print('added ${change.doc.id}');
-    }
-    if (change.type == DocumentChangeType.modified) {
-      print('modified ${change.doc.id}');
-    }
-    if (change.type == DocumentChangeType.removed) {
-      print('removed ${change.doc.id}');
-    }
+// The changes of the documents.
+listener.docChanges.listen((changes) {
+  for (final change in changes) {
+    print('${change.doc.id} ${change.docChange.type}');
   }
-  final _ = querySnapshot.docs.map((item) => User(snapshot: item)).toList()
-    ..forEach((item) => print('${item.id}, ${item.name}'));
 });
 
-// Save, update, delete
-final user = User(id: '0')
-  ..name = 'hoge';
+listener.fetch();
+listener.loadMore();
 
-DocumentAccessor documentAccessor = DocumentAccessor();
-await documentAccessor.save(user);
-
-user.name = 'fuga';
-await documentAccessor.update(user);
-
-await documentAccessor.delete(user);
-
-await dispose.cancel();
+// When you do not need it any more.
+await listener.dispose();
 ```
 
-### Model of map object
+- `data` is a `ValueStream` of [rxdart](https://pub.dev/packages/rxdart), so it can be used in `StreamBuilder` with `initialData: listener.data.value`.
+- The errors of Firestore, such as `permission-denied`, and `decode` are added to `data`.
+- `loadMore` is ignored while a page is loading, and if `hasMore` is false.
+- The documents which are already loaded are notified as `added` in `docChanges` again after `loadMore`.
 
-Example, Owner's document object is the following json.
+[Example](https://github.com/hukusuke1007/flamingo/blob/master/flamingo/example/lib/collection_paging_listener_page.dart)
 
-```json
-{
-  "name": "owner",
-  "address": {
-    "postCode": "0000",
-    "country": "japan"
-  },
-  "medals": [
-    {"name": "gold"},
-    {"name": "silver"},
-    {"name": "bronze"}
-  ]
-}
-```
+### Query of cloud_firestore
 
-Owner that inherited **Document** has model of map object.
+The classes of cloud_firestore can be used as they are.
 
 ```dart
-import 'package:flamingo/flamingo.dart';
-import 'package:flamingo_annotation/flamingo_annotation.dart';
-
-import 'address.dart';
-import 'medal.dart';
-
-part 'owner.flamingo.dart';
-
-class Owner extends Document<Owner> {
-  Owner({
-    String? id,
-    DocumentSnapshot<Map<String, dynamic>>? snapshot,
-    Map<String, dynamic>? values,
-  }) : super(id: id, snapshot: snapshot, values: values);
-
-  @Field()
-  String? name;
-
-  @ModelField()
-  Address? address;
-
-  @ModelField()
-  List<Medal>? medals;
-
-  @override
-  Map<String, dynamic> toData() => _$toData(this);
-
-  @override
-  void fromData(Map<String, dynamic> data) => _$fromData(this, data);
-}
+final snapshot = await User().collectionRef.limit(20).get();
+final users = snapshot.docs.map((doc) => User(snapshot: doc)).toList();
 ```
 
-Create class that inherited **Model**.
+## Real-time updates
 
 ```dart
+final subscription = user.reference.snapshots().listen((snapshot) {
+  if (snapshot.exists) {
+    print(User(snapshot: snapshot).name);
+  }
+});
+
+await subscription.cancel();
+```
+
+## Nested models
+
+A class which extends `Model` is saved as a map in the document. The constructor must accept `values`.
+
+```dart
+// address.dart
 import 'package:flamingo/flamingo.dart';
 import 'package:flamingo_annotation/flamingo_annotation.dart';
 
 part 'address.flamingo.dart';
 
 class Address extends Model {
-  Address({
-    this.postCode,
-    this.country,
-    Map<String, dynamic>? values,
-  }) : super(values: values);
+  Address({this.postCode, this.country, super.values});
 
   @Field()
   String? postCode;
@@ -514,19 +419,25 @@ class Address extends Model {
 ```
 
 ```dart
+// owner.dart
 import 'package:flamingo/flamingo.dart';
 import 'package:flamingo_annotation/flamingo_annotation.dart';
 
-part 'medal.flamingo.dart';
+import 'address.dart';
 
-class Medal extends Model {
-  Medal({
-    this.name,
-    Map<String, dynamic>? values,
-  }) : super(values: values);
+part 'owner.flamingo.dart';
 
-  @Field()
-  String? name;
+class Owner extends Document<Owner> {
+  Owner({super.id, super.snapshot, super.values, super.collectionRef});
+
+  @override
+  String get modelName => 'owner';
+
+  @ModelField()
+  Address? address;
+
+  @ModelField()
+  List<Address> histories = [];
 
   @override
   Map<String, dynamic> toData() => _$toData(this);
@@ -536,40 +447,30 @@ class Medal extends Model {
 }
 ```
 
-Example of usage.
-
 ```dart
-// save
 final owner = Owner()
-  ..name = 'owner'
-  ..address = Address(
-    postCode: '0000',
-    country: 'japan',
-  )
-  ..medals = [
-    Medal(name: 'gold',),
-    Medal(name: 'silver',),
-    Medal(name: 'bronze',),
-  ];
-
+  ..address = Address(postCode: '0000', country: 'japan')
+  ..histories = [Address(country: 'usa')];
 await documentAccessor.save(owner);
-
-// load
-final _owner = await documentAccessor.load<Owner>(Owner(id: owner.id));
-print('id: ${_owner.id}, name: ${_owner.name}');
-print('address: ${_owner.id} ${_owner.address.postCode} ${_owner.address.country}');
-print('medals: ${_owner.medals.map((d) => d.name)}');
 ```
 
-<a href="https://imgur.com/O9f1LOb"><img src="https://i.imgur.com/O9f1LOb.png" width="90%" /></a>
+The document is as follows.
 
-### Sub Collection
+```json
+{
+  "address": { "postCode": "0000", "country": "japan" },
+  "histories": [{ "country": "usa" }],
+  "createdAt": "2026-01-01T00:00:00Z",
+  "updatedAt": "2026-01-01T00:00:00Z"
+}
+```
 
-For example, ranking document has count collection.
+## Sub collections
 
-#### Ranking model
+Create `Collection` in the constructor of the parent. The key is used as the collection name.
 
 ```dart
+// ranking.dart
 import 'package:flamingo/flamingo.dart';
 import 'package:flamingo_annotation/flamingo_annotation.dart';
 
@@ -578,18 +479,12 @@ import 'count.dart';
 part 'ranking.flamingo.dart';
 
 class Ranking extends Document<Ranking> {
-  Ranking(
-      {String? id,
-      DocumentSnapshot<Map<String, dynamic>>? snapshot,
-      Map<String, dynamic>? values,
-      CollectionReference<Map<String, dynamic>>? collectionRef})
-      : super(
-            id: id,
-            snapshot: snapshot,
-            values: values,
-            collectionRef: collectionRef) {
+  Ranking({super.id, super.snapshot, super.values, super.collectionRef}) {
     count = Collection(this, RankingKey.count.value);
   }
+
+  @override
+  String get modelName => 'ranking';
 
   @Field()
   String? title;
@@ -605,88 +500,44 @@ class Ranking extends Document<Ranking> {
 }
 ```
 
-#### Count model
+`Count` is a usual document which accepts `collectionRef`. Specify the reference of the sub collection to save it.
 
 ```dart
-import 'package:flamingo/flamingo.dart';
-import 'package:flamingo_annotation/flamingo_annotation.dart';
-
-part 'count.flamingo.dart';
-
-class Count extends Document<Count> {
-  Count({
-    String? id,
-    DocumentSnapshot<Map<String, dynamic>>? snapshot,
-    Map<String, dynamic>? values,
-    CollectionReference<Map<String, dynamic>>? collectionRef,
-  }) : super(
-            id: id,
-            snapshot: snapshot,
-            values: values,
-            collectionRef: collectionRef);
-
-  @Field()
-  String? userId;
-
-  @Field()
-  int count = 0;
-
-  @override
-  Map<String, dynamic> toData() => _$toData(this);
-
-  @override
-  void fromData(Map<String, dynamic> data) => _$fromData(this, data);
-}
-```
-
-#### Save and Get Sub Collection.
-
-```dart
-final ranking = Ranking(id: '20201007')
-  ..title = 'userRanking';
-
-// Save sub collection of ranking document
-final countA = Count(collectionRef: ranking.count.ref)
-  ..userId = '0'
+final ranking = Ranking(id: '20260101')..title = 'userRanking';
+final count = Count(collectionRef: ranking.count.ref)
+  ..userId = 'userId'
   ..count = 10;
-final countB = Count(collectionRef: ranking.count.ref)
-  ..userId = '1'
-  ..count = 100;
+
 final batch = Batch()
   ..save(ranking)
-  ..save(countA)
-  ..save(countB);
+  ..save(count); // ranking/20260101/count/{id}
 await batch.commit();
 
-// Get sub collection
-final path = ranking.count.ref.path;
-final snapshot = await firestoreInstance.collection(path).get();
-final list = snapshot.docs.map((item) => Count(snapshot: item)).toList()
-  ..forEach((count) {
-    print(count);
-  });
+final snapshot = await ranking.count.ref.get();
+final counts = snapshot.docs.map((doc) => Count(snapshot: doc)).toList();
 ```
 
+Deleting a document does not delete its sub collections.
 
-### File
-Can operation into Firebase Storage and upload and delete storage file. Using StorageFile and Storage class.
+## Files
 
-For example, create post model that have StorageFile.
+`Storage` uploads a file to Cloud Storage, and `StorageFile` has the information such as the path and the URL.
 
 ```dart
+// post.dart
 import 'package:flamingo/flamingo.dart';
 import 'package:flamingo_annotation/flamingo_annotation.dart';
 
 part 'post.flamingo.dart';
 
 class Post extends Document<Post> {
-  Post({String? id}) : super(id: id);
+  Post({super.id, super.snapshot, super.values, super.collectionRef});
+
+  @override
+  String get modelName => 'post';
 
   @StorageField()
   StorageFile? file;
-
-  @StorageField()
-  List<StorageFile>? files;
 
   @override
   Map<String, dynamic> toData() => _$toData(this);
@@ -696,200 +547,137 @@ class Post extends Document<Post> {
 }
 ```
 
-Upload file to Firebase Storage.
+`saveWithDoc` uploads the file, and saves the information in the field of the document.
 
 ```dart
-final post = Post();
 final storage = Storage();
-final file = ... // load image.
+final post = Post();
 
-// Fetch uploader stream
-storage.fetch();
+final storageFile = await storage.saveWithDoc(
+  post.reference,
+  PostKey.file.value,
+  File('image.png'), // dart:io
+  mimeType: mimeTypePng,
+);
+print(storageFile.url);
 
-// Checking status
-storage.uploader.listen((data){
-  print('total: ${data.totalBytes} transferred: ${data.bytesTransferred}');
-});
-
-// Upload file into firebase storage and save file metadata into firestore
-final path = '${post.documentPath}/${PostKey.file.value}';
-post.file = await storage.save(path, file, mimeType: mimeTypePng, metadata: {'newPost': 'true'}); // 'mimeType' is defined in master/master.dart
-await documentAccessor.save(post);
-
-// Dispose uploader stream
-storage.dispose();
+// Deletes the file and the field.
+await storage.deleteWithDoc(post.reference, PostKey.file.value, storageFile);
 ```
 
-Delete storage file.
+To save it with other fields, use `save`, which only uploads the file.
 
 ```dart
-// delete file in firebase storage and delete file metadata in firestore
-await storage.delete(post.file);
+post.file = await storage.save(
+  '${post.documentPath}/${PostKey.file.value}',
+  File('image.png'),
+  mimeType: mimeTypePng,
+  metadata: {'key': 'value'}, // Saved in Cloud Storage.
+  additionalData: <String, dynamic>{'width': 100}, // Saved in Firestore.
+);
+await documentAccessor.save(post);
+
+await storage.delete(post.file!);
 await documentAccessor.update(post);
 ```
 
-Alternatively, flamingo provide function to operate Cloud Storage and Firestore.
+On web, use `saveBlob` and `saveBlobWithDoc`, because `File` of dart:io does not work.
+
+To get the progress of the upload, call `fetch` before it.
 
 ```dart
-// Save storage and document of storage data.
-final storageFile = await storage.saveWithDoc(
-    post.reference,
-    PostKey.file.value,
-    file,
-    mimeType: mimeTypePng,
-    metadata: {
-      'newPost': 'true'
-    },
-    additionalData: <String, dynamic>{
-      'key0': 'key',
-      'key1': 10,
-      'key2': 0.123,
-      'key3': true,
-    },
-);
+storage.fetch();
+storage.uploader.listen((snapshot) {
+  print('${snapshot.bytesTransferred} / ${snapshot.totalBytes}');
+});
 
-// Delete storage and document of storage data.
-await storage.deleteWithDoc(post.reference, PostKey.file.value, post.file, isNotNull: true);
+// When you do not need it any more.
+storage.dispose();
 ```
 
-### Increment
+## Increment
 
-Example, CreditCard's document has point and score field. Their fields is Increment type.
+`Increment` adds a value on the server, so it is correct even if two or more clients update it at the same time.
 
 ```dart
+// credit_card.dart
 import 'package:flamingo/flamingo.dart';
 import 'package:flamingo_annotation/flamingo_annotation.dart';
 
 part 'credit_card.flamingo.dart';
 
 class CreditCard extends Document<CreditCard> {
-  CreditCard({
-    String? id,
-    DocumentSnapshot<Map<String, dynamic>>? snapshot,
-    Map<String, dynamic>? values,
-  }) : super(id: id, snapshot: snapshot, values: values);
+  CreditCard({super.id, super.snapshot, super.values, super.collectionRef});
+
+  @override
+  String get modelName => 'creditcard';
 
   @Field()
   Increment<int> point = Increment<int>();
-
-  @Field()
-  Increment<double> score = Increment<double>();
 
   @override
   Map<String, dynamic> toData() => _$toData(this);
 
   @override
   void fromData(Map<String, dynamic> data) => _$fromData(this, data);
-
-  /// Call after create, update, delete.
-  @override
-  void onCompleted(ExecuteType executeType) {
-    point = point.onRefresh();
-    score = score.onRefresh();
-  }
 }
 ```
 
-Increment and decrement of data.
-
 ```dart
-// Increment
-final card = CreditCard()
-  ..point.incrementValue = 1
-  ..score.incrementValue = 1.25;
+final card = CreditCard()..point.incrementValue = 10;
 await documentAccessor.save(card);
-print('point ${card.point.value}, score: ${card.score.value}'); // point 1, score 1.25
+print(card.point.value); // 10
 
-final _card = await documentAccessor.load<CreditCard>(card);
-print('point ${_card.point.value}, score: ${_card.score.value}'); // point 1, score 1.25
-
-
-// Decrement
-card
-  ..point.incrementValue = -1
-  ..score.incrementValue = -1.00;
+card.point.incrementValue = -1;
+print(card.point.promisedValue); // 9. The value after the update.
 await documentAccessor.update(card);
-print('point ${card.point.value}, score: ${card.score.value}'); // point 0, score 0.25
+print(card.point.value); // 9
 
-final _card = await documentAccessor.load<CreditCard>(card);
-print('point ${_card.point.value}, score: ${_card.score.value}'); // point 0, score 0.25
-
-
-// Clear
-card
-  ..point.isClearValue = true
-  ..score.isClearValue = true;
-await documentAccessor.update(card);
-print('point ${card.point.value}, score: ${card.score.value}'); // point 0, score 0.0
-
-final _card = await documentAccessor.load<CreditCard>(card);
-print('point ${_card.point.value}, score: ${_card.score.value}'); // point 0, score 0.0
-```
-
-To get the value after the save before calling it, use `promisedValue`. `onRefresh()` clears `incrementValue`, so call it only in `onCompleted`.
-
-```dart
-card.point.incrementValue = 1;
-print(card.point.promisedValue); // card.point.value + 1
+// Reset to 0.
+card.point.isClearValue = true;
 await documentAccessor.update(card);
 ```
 
-Or can be use with increment method of DocumentAccessor.
+To change only the field, use `increment` of `DocumentAccessor`.
 
 ```dart
-final card = CreditCard();
-final batch = Batch()
-  ..save(card);
-await batch.commit();
-
-// Increment
-card
-  ..point = await documentAccessor.increment<int>(card.point, card.reference, fieldName: CreditCardKey.point.value, value: 10)
-  ..score = await documentAccessor.increment<double>(card.score, card.reference, fieldName: CreditCardKey.score.value, value: 3.5);
-
-// Decrement
-card
-  ..point = await documentAccessor.increment<int>(card.point, card.reference, fieldName: CreditCardKey.point.value, value: -5)
-  ..score = await documentAccessor.increment<double>(card.score, card.reference, fieldName: CreditCardKey.score.value, value: -2.5);
-
-// Clear
-card
-  ..point = await documentAccessor.increment<int>(card.point, card.reference, fieldName: CreditCardKey.point.value, isClear: true)
-  ..score = await documentAccessor.increment<double>(card.score, card.reference, fieldName: CreditCardKey.score.value, isClear: true);
+await documentAccessor.increment<int>(
+  card.point,
+  card.reference,
+  fieldName: CreditCardKey.point.value,
+  value: 10,
+);
 ```
 
-Attension: 
+- `incrementValue` is moved to the batch when you save the document, so it is not added twice even if you save it again before the completion. It is restored if the save fails, or by `discard` of `Batch`.
+- If you write the same model to two or more documents, add them to one `Batch`. If you use a separate `Batch` for each document and only some of them fail, `incrementValue` is not restored.
+- `isClearValue` also clears `incrementValue`. If you set `incrementValue` after that, the value becomes it.
+- In a transaction, call `card.point.onRefresh()` after it succeeds, because `value` is updated only by `Batch` and `DocumentAccessor`.
+- Use it in `Document`, not in `Model`. `update` replaces the whole map of `Model`, so the value before the increment is lost.
+- The reset writes 0 regardless of the value on the server, so the increments of other clients at the same time can be lost.
 
-Clear process only set 0 to document and update. It not try transaction process. Do not use except to first set doument
+## Distributed counter
 
-### Distributed counter
-
-Using DistributedCounter and Counter.
-
-For example, create score model that have Counter.
+A document can't be updated very frequently. `DistributedCounter` divides the count into documents (shards). See [the document of Firestore](https://firebase.google.com/docs/firestore/solutions/counters).
 
 ```dart
+// score.dart
 import 'package:flamingo/flamingo.dart';
 import 'package:flamingo_annotation/flamingo_annotation.dart';
 
 part 'score.flamingo.dart';
 
 class Score extends Document<Score> {
-  Score({
-    String? id,
-  }) : super(id: id) {
-    counter = Counter(this, ScoreKey.counter.value, numShards);
+  Score({super.id, super.snapshot, super.values, super.collectionRef}) {
+    counter = Counter(this, ScoreKey.counter.value, 10); // 10 shards
   }
 
-  @Field()
-  String? userId;
+  @override
+  String get modelName => 'score';
 
-  /// DistributedCounter
   @SubCollection()
   late Counter counter;
 
-  int numShards = 10;
-
   @override
   Map<String, dynamic> toData() => _$toData(this);
 
@@ -898,191 +686,24 @@ class Score extends Document<Score> {
 }
 ```
 
-Create and increment and load.
-
 ```dart
-/// Create
-final score = Score()
-  ..userId = '0001';
+final score = Score();
 await documentAccessor.save(score);
 
 final distributedCounter = DistributedCounter();
+
+// Call this only once. The count is reset to 0 if the shards exist.
 await distributedCounter.create(score.counter);
 
-/// Increment
-for (var i = 0; i < 10; i++) {
-  await distributedCounter.increment(score.counter, count: 1);
-}
+await distributedCounter.increment(score.counter, count: 1);
 
-/// Load
 final count = await distributedCounter.load(score.counter);
-print('count $count ${score.counter.count}');
+print(count); // 1
 ```
 
-### Transaction
+## Test with the emulators
 
-This api is simply wrap transaction function of Firestore.
-
-```dart
-RunTransaction.scope((transaction) async {
-  final hoge = User()
-    ..name = 'hoge';
-
-  // save
-  await transaction.set(hoge.reference, hoge.toData());
-
-  // update
-  final fuge = User(id: '0')
-    ..name = 'fuge';
-  await transaction.update(fuge.reference, fuge.toData());
-
-  // delete
-  await transaction.delete(User(id: '1').reference);
-});
-```
-
-
-### Objects for model
-
-#### Map objects
-
-Create the following model class.
-
-```dart
-import 'package:flamingo/flamingo.dart';
-import 'package:flamingo_annotation/flamingo_annotation.dart';
-
-part 'map_sample.flamingo.dart';
-
-class MapSample extends Document<MapSample> {
-  MapSample({
-    String? id,
-    DocumentSnapshot<Map<String, dynamic>>? snapshot,
-    Map<String, dynamic>? values,
-  }) : super(id: id, snapshot: snapshot, values: values);
-
-  @Field()
-  Map<String, String>? strMap;
-
-  @Field()
-  Map<String, int>? intMap;
-
-  @Field()
-  Map<String, double>? doubleMap;
-
-  @Field()
-  Map<String, bool>? boolMap;
-
-  @Field()
-  List<Map<String, String>>? listStrMap;
-
-  @override
-  Map<String, dynamic> toData() => _$toData(this);
-
-  @override
-  void fromData(Map<String, dynamic> data) => _$fromData(this, data);
-}
-```
-
-And save and load documents. 
-
-```dart
-final sample1 = MapSample()
-  ..strMap = {'userId1': 'tanaka', 'userId2': 'hanako', 'userId3': 'shohei',}
-  ..intMap = {'userId1': 0, 'userId2': 1, 'userId3': 2,}
-  ..doubleMap = {'userId1': 1.02, 'userId2': 0.14, 'userId3': 0.89,}
-  ..boolMap = {'userId1': true, 'userId2': true, 'userId3': true,}
-  ..listStrMap = [
-    {'userId1': 'tanaka', 'userId2': 'hanako',},
-    {'adminId1': 'shohei', 'adminId2': 'tanigawa',},
-    {'managerId1': 'ueno', 'managerId2': 'yoshikawa',},
-  ];
-await documentAccessor.save(sample1);
-
-final _sample1 = await documentAccessor.load<MapSample>(MapSample(id: sample1.id));
-```
-
-#### List
-
-Create the following model class.
-
-```dart
-import 'package:flamingo/flamingo.dart';
-import 'package:flamingo_annotation/flamingo_annotation.dart';
-
-part 'list_sample.flamingo.dart';
-
-class ListSample extends Document<ListSample> {
-  ListSample({
-    String? id,
-    DocumentSnapshot<Map<String, dynamic>>? snapshot,
-    Map<String, dynamic>? values,
-  }) : super(id: id, snapshot: snapshot, values: values);
-
-  @Field()
-  List<String>? strList;
-
-  @Field()
-  List<int>? intList;
-
-  @Field()
-  List<double>? doubleList;
-
-  @Field()
-  List<bool>? boolList;
-
-  @StorageField(isWriteNotNull: false)
-  List<StorageFile>? filesA;
-
-  @StorageField()
-  List<StorageFile>? filesB;
-
-  @override
-  Map<String, dynamic> toData() => _$toData(this);
-
-  @override
-  void fromData(Map<String, dynamic> data) => _$fromData(this, data);
-}
-```
-
-And save and load documents. 
-
-```dart
-/// Save
-final sample1 = ListSample()
-  ..strList = ['userId1', 'userId2', 'userId3',]
-  ..intList = [0, 1, 2,]
-  ..doubleList = [0.0, 0.1, 0.2,]
-  ..boolList = [true, false, true,]
-  ..filesA = [
-    StorageFile(
-        name: 'name1', path: 'path/name1', url: 'https://sample1.jpg', mimeType: mimeTypePng),
-    StorageFile(
-        name: 'name2', path: 'path/name2', url: 'https://sample2.jpg', mimeType: mimeTypePng),
-    StorageFile(
-        name: 'name3', path: 'path/name3', url: 'https://sample3.jpg', mimeType: mimeTypePng),
-  ]
-  ..filesB = [
-    StorageFile(
-        name: 'name1', path: 'path/name1', url: 'https://sample1.jpg', mimeType: mimeTypePng),
-    StorageFile(
-        name: 'name2', path: 'path/name2', url: 'https://sample2.jpg', mimeType: mimeTypePng),
-    StorageFile(
-        name: 'name3', path: 'path/name3', url: 'https://sample3.jpg', mimeType: mimeTypePng),
-  ];
-await documentAccessor.save(sample1);
-
-/// Load
-final _sample1 = await documentAccessor.load<ListSample>(ListSample(id: sample1.id));
-```
-
-## Test
-
-Use [Firebase Local Emulator Suite](https://firebase.google.com/docs/emulator-suite) and [integration_test](https://docs.flutter.dev/testing/integration-tests).
-
-Call `configureEmulator` after `initializeApp` and before using Firestore. cloud_firestore ignores the settings after it is used.
-
-The Storage emulator uses HTTP, so set `android:usesCleartextTraffic="true"` in [AndroidManifest.xml for debug](https://github.com/hukusuke1007/flamingo/blob/master/flamingo/example/android/app/src/debug/AndroidManifest.xml) on Android.
+Use [Firebase Local Emulator Suite](https://firebase.google.com/docs/emulator-suite) and [integration_test](https://docs.flutter.dev/testing/integration-tests). Call `configureEmulator` before using Firestore.
 
 ```dart
 import 'package:flamingo/flamingo.dart';
@@ -1097,7 +718,7 @@ void main() {
     await Flamingo.configureEmulator(firestorePort: 8080, storagePort: 9199);
   });
 
-  test('Save and load', () async {
+  test('Should save and load the user', () async {
     final documentAccessor = DocumentAccessor();
     final user = User()..name = 'hoge';
     await documentAccessor.save(user);
@@ -1108,13 +729,26 @@ void main() {
 }
 ```
 
-```
+```sh
 firebase emulators:exec "flutter test integration_test -d <device id>"
 ```
 
-[sample code](https://github.com/hukusuke1007/flamingo/blob/master/flamingo/example/integration_test)
+The emulator of Cloud Storage uses HTTP, so set `android:usesCleartextTraffic="true"` in [AndroidManifest.xml for debug](https://github.com/hukusuke1007/flamingo/blob/master/flamingo/example/android/app/src/debug/AndroidManifest.xml) on Android.
 
-## Reference
-- [Firebase for Flutter](https://firebase.google.com/docs/flutter/setup)
-- [Ballcap for iOS](https://github.com/1amageek/Ballcap-iOS)
-- [Ballcap for TypeScript](https://github.com/1amageek/ballcap.ts)
+[The example app](https://github.com/hukusuke1007/flamingo/tree/master/flamingo/example) and [its tests](https://github.com/hukusuke1007/flamingo/tree/master/flamingo/example/integration_test) work with the emulators, without a Firebase project.
+
+## Upgrade
+
+Upgrade the three packages together, and generate the code again.
+
+```sh
+flutter pub upgrade --major-versions flamingo flamingo_annotation flamingo_generator
+dart run build_runner build
+```
+
+The main changes from 4.x to 5.0 are as follows. See [CHANGELOG](https://github.com/hukusuke1007/flamingo/blob/master/flamingo/CHANGELOG.md) for the others.
+
+- Override `modelName` if you release the app for web or with `--obfuscate`.
+- `snapshot` and `values` of the models are removed. If you need the snapshot, keep it by yourself. If you keep it in a field of the model, do not make the field `final`, so that `copyWith` can take it over.
+- `onCompleted` for `Increment` is not necessary. Remove it.
+- `copyWith` is generated. If you have your own extension of `copyWith`, see [Copy a model](#copy-a-model).

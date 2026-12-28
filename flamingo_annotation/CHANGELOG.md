@@ -1,4 +1,9 @@
-# 1.0.0
+## 2.0.0
+Supported Dart 3.12 or later. Please use flamingo_generator 3.0.0 or later. The annotations are not changed.
+
+- Added the documentation of all annotations and an example.
+
+## 1.0.0
 Updated pubspec.yaml.
 
 ## 0.5.0

@@ -1,3 +1,5 @@
+import 'dart:io' show Platform;
+
 import 'package:cloud_firestore/cloud_firestore.dart'
     show
         CollectionReference,
@@ -8,11 +10,12 @@ import 'package:cloud_firestore/cloud_firestore.dart'
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_storage/firebase_storage.dart' show FirebaseStorage;
 import 'package:flutter/foundation.dart';
-import 'package:universal_io/io.dart';
 
-// `Field` and `Count` are for the pipeline of cloud_firestore. They are hidden
-// because `Field` conflicts with `@Field()` of flamingo_annotation.
-export 'package:cloud_firestore/cloud_firestore.dart' hide Count, Field;
+// These classes are for the pipeline of cloud_firestore. They are hidden because
+// `Field` conflicts with `@Field()` of flamingo_annotation, and `Type` conflicts
+// with `Type` of dart:core. `kIsWasm` conflicts with that of Flutter.
+export 'package:cloud_firestore/cloud_firestore.dart'
+    hide Count, Field, Type, kIsWasm;
 export 'package:firebase_storage/firebase_storage.dart';
 
 export 'src/batch.dart';
@@ -27,7 +30,7 @@ export 'src/master/master.dart';
 export 'src/model/collection.dart';
 export 'src/model/counter.dart';
 export 'src/model/document.dart';
-export 'src/model/increment.dart';
+export 'src/model/increment.dart' show Increment;
 export 'src/model/model.dart';
 export 'src/model/storage_file.dart';
 export 'src/run_transaction.dart';
@@ -36,10 +39,16 @@ export 'src/type/type.dart';
 
 /// Flamingo
 class Flamingo {
+  Flamingo._();
+
   /// Flamingo instance
-  static Flamingo instance = Flamingo();
+  ///
+  /// Use [overrideWithSetting] to replace the Firebase instances.
+  static final Flamingo instance = Flamingo._();
 
   /// Flamingo initializeApp. Required before using Firebase.
+  ///
+  /// If [name] is specified, Firestore and Storage of that app are used.
   static Future<void> initializeApp({
     String? name,
     FirebaseOptions? options,
@@ -47,15 +56,21 @@ class Flamingo {
     String? rootPath,
     bool isWebCache = true,
   }) async {
-    await Firebase.initializeApp(name: name, options: options);
+    final app = await Firebase.initializeApp(name: name, options: options);
     overrideWithSetting(
+      firestoreInstance: FirebaseFirestore.instanceFor(app: app),
       settings: settings,
       rootPath: rootPath,
       isWebCache: isWebCache,
     );
+    instance._storageApp = app;
   }
 
   /// Update Firebase instance and reference and settings
+  ///
+  /// The omitted instances and [rootPath] are reset to the default.
+  /// [settings] and [isWebCache] are applied to [firestoreInstance]. On web,
+  /// [settings] has priority over [isWebCache].
   static void overrideWithSetting({
     FirebaseFirestore? firestoreInstance,
     FirebaseStorage? storageInstance,
@@ -63,20 +78,25 @@ class Flamingo {
     String? rootPath,
     required bool isWebCache,
   }) {
-    if (settings != null) {
-      FirebaseFirestore.instance.settings = settings;
-    }
+    final firestore = firestoreInstance ?? FirebaseFirestore.instance;
+    // The settings are merged, so the latter has priority.
     if (kIsWeb && isWebCache) {
-      FirebaseFirestore.instance.settings = const Settings(
+      firestore.settings = const Settings(
         persistenceEnabled: true,
         webPersistentTabManager: WebPersistentMultipleTabManager(),
       );
     }
-    instance._firestore = firestoreInstance ?? FirebaseFirestore.instance;
-    instance._firebaseStorage = storageInstance ?? FirebaseStorage.instance;
+    if (settings != null) {
+      firestore.settings = settings;
+    }
     // cloud_firestore fixes the settings when the first reference is created, so
     // [rootReference] is created later to accept [configureEmulator].
     instance
+      .._isFirestoreUsed =
+          instance._isFirestoreUsed && identical(instance._firestore, firestore)
+      .._firestore = firestore
+      .._firebaseStorage = storageInstance
+      .._storageApp = null
       .._rootPath = rootPath ?? '/'
       .._rootReference = null;
   }
@@ -89,27 +109,34 @@ class Flamingo {
   ///
   /// Call this after [initializeApp] and before using Firestore. Otherwise
   /// cloud_firestore ignores the settings and connects to the actual Firebase,
-  /// so this throws [StateError] if [rootReference] is already used.
+  /// so this throws [StateError] if [rootReference] or a document is already
+  /// used. It does not detect the references which are created by [firestore].
   static Future<void> configureEmulator({
     int firestorePort = 8080,
     int storagePort = 9199,
     bool persistenceEnabled = false,
     bool sslEnabled = false,
   }) async {
-    final firestore = FirebaseFirestore.instance;
+    final firestore = instance._firestore ?? FirebaseFirestore.instance;
     final settings = getEmulatorSettings(
       port: firestorePort,
       persistenceEnabled: persistenceEnabled,
       sslEnabled: sslEnabled,
     );
-    if (instance._rootReference != null &&
-        firestore.settings.host != settings.host) {
+    if (instance._isFirestoreUsed && firestore.settings.host != settings.host) {
       throw StateError(
         'configureEmulator() must be called before using Firestore.',
       );
     }
     firestore.settings = settings;
-    await configureStorageEmulator(port: storagePort);
+    try {
+      await configureStorageEmulator(port: storagePort);
+    } on FirebaseException catch (e) {
+      // The app does not use Cloud Storage.
+      if (e.code != 'no-bucket') {
+        rethrow;
+      }
+    }
   }
 
   /// Get emulator settings
@@ -126,24 +153,39 @@ class Flamingo {
   /// Setting Storage Emulator
   static Future<void> configureStorageEmulator({
     int port = 9199,
-  }) => FirebaseStorage.instance.useStorageEmulator(
-    _emulatorHost,
-    port,
-  );
+  }) => instance.firebaseStorage.useStorageEmulator(_emulatorHost, port);
 
   /// Clear cache
   static Future<void> clearCache() =>
       Flamingo.instance.firestore.clearPersistence();
 
-  DocumentReference<Map<String, dynamic>> get rootReference =>
-      _rootReference ??= firestore.doc(_rootPath);
-  FirebaseFirestore get firestore => _firestore;
-  FirebaseStorage get firebaseStorage => _firebaseStorage;
+  DocumentReference<Map<String, dynamic>> get rootReference {
+    final rootReference = _rootReference ??= firestore.doc(_rootPath);
+    _isFirestoreUsed = true;
+    return rootReference;
+  }
 
-  late String _rootPath;
+  FirebaseFirestore get firestore {
+    final firestore = _firestore;
+    if (firestore == null) {
+      throw StateError(
+        'Flamingo is not initialized. Call Flamingo.initializeApp() first.',
+      );
+    }
+    return firestore;
+  }
+
+  /// It is created when it is used, because it throws an exception if the app
+  /// does not have the bucket.
+  FirebaseStorage get firebaseStorage => _firebaseStorage ??=
+      FirebaseStorage.instanceFor(app: _storageApp ?? Firebase.app());
+
+  String _rootPath = '/';
   DocumentReference<Map<String, dynamic>>? _rootReference;
-  late FirebaseFirestore _firestore;
-  late FirebaseStorage _firebaseStorage;
+  FirebaseFirestore? _firestore;
+  bool _isFirestoreUsed = false;
+  FirebaseStorage? _firebaseStorage;
+  FirebaseApp? _storageApp;
 }
 
 /// Firestore Instance
@@ -157,5 +199,5 @@ DocumentReference<Map<String, dynamic>> get rootReference =>
     Flamingo.instance.rootReference;
 
 /// CollectionReference
-CollectionReference collectionReference(String path) =>
+CollectionReference<Map<String, dynamic>> collectionReference(String path) =>
     Flamingo.instance.rootReference.collection(path);

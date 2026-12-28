@@ -38,3 +38,26 @@ void _$fromData(Post doc, Map<String, dynamic> data) {
   doc.file = Helper.storageFile(data, 'file');
   doc.files = Helper.storageFiles(data, 'files');
 }
+
+extension PostCopyWithExtension on Post {
+  /// Returns the copy with the specified values. Null can be specified to clear
+  /// the value.
+  ///
+  /// The lists, the sets, the maps and the models of the annotated fields are
+  /// also copied, so changing them in the copy does not affect the original.
+  Post Function({StorageFile? file, List<StorageFile>? files}) get copyWith =>
+      ({
+        Object? file = Helper.unspecified,
+        Object? files = Helper.unspecified,
+      }) => Post(id: this.id)
+        ..copyMetadata(this)
+        ..file = identical(file, Helper.unspecified)
+            ? Helper.copyNullable(this.file, (v0) => v0.copy())
+            : file as StorageFile?
+        ..files = identical(files, Helper.unspecified)
+            ? Helper.copyNullable(
+                this.files,
+                (v0) => [for (final e0 in v0) e0.copy()],
+              )
+            : files as List<StorageFile>?;
+}

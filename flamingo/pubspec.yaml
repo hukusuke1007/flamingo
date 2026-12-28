@@ -1,12 +1,21 @@
 name: flamingo
 description: This is Firebase Firestore Model Framework Library. Can be manage document reference and collection reference. And provide Firestore and Cloud Storage interface.
-version: 4.0.0
+version: 5.0.0
 repository: https://github.com/hukusuke1007/flamingo
 homepage: https://github.com/hukusuke1007/flamingo
 
 environment:
   sdk: ^3.12.0
   flutter: ">=3.44.0"
+
+# pub.dev can't detect web because of dart:io, which is imported for `File`.
+# These are the platforms which cloud_firestore and firebase_storage support.
+platforms:
+  android:
+  ios:
+  macos:
+  web:
+  windows:
 
 dependencies:
   flutter:
@@ -16,7 +25,6 @@ dependencies:
   cloud_firestore: ^7.3.0
   firebase_storage: ^14.2.0
   rxdart: ^0.28.0
-  universal_io: ^2.3.1
 
 dev_dependencies:
   flutter_test:

@@ -23,13 +23,6 @@ class CreditCard extends Document<CreditCard> {
   @override
   void fromData(Map<String, dynamic> data) => _$fromData(this, data);
 
-  /// Call after create, update, delete.
-  @override
-  void onCompleted(ExecuteType executeType) {
-    point = point.onRefresh();
-    score = score.onRefresh();
-  }
-
   void log() {
     print('$id ${point.value} ${score.value}');
     // print('${point.incrementValue} ${score.incrementValue}');

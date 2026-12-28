@@ -1,5 +1,9 @@
 import '../flamingo.dart';
 
+/// The base class of `Document` and `Model`.
+///
+/// The methods are the same as those of [Helper], to implement `toData` and
+/// `fromData` without flamingo_generator.
 class Base {
   void write(Map<String, dynamic> data, String key, dynamic value) =>
       Helper.write(data, key, value);

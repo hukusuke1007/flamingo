@@ -69,3 +69,42 @@ void _$fromData(User doc, Map<String, dynamic> data) {
 
   doc.isValue = Helper.valueFromKey<bool?>(data, 'isValue', defaultValue: null);
 }
+
+extension UserCopyWithExtension on User {
+  /// Returns the copy with the specified values. Null can be specified to clear
+  /// the value.
+  ///
+  /// The lists, the sets, the maps and the models of the annotated fields are
+  /// also copied, so changing them in the copy does not affect the original.
+  User Function({
+    String? name,
+    String? note,
+    Timestamp? editAt,
+    Timestamp? clearAt,
+    bool? isValue,
+  })
+  get copyWith =>
+      ({
+        Object? name = Helper.unspecified,
+        Object? note = Helper.unspecified,
+        Object? editAt = Helper.unspecified,
+        Object? clearAt = Helper.unspecified,
+        Object? isValue = Helper.unspecified,
+      }) => User(id: this.id, collectionRef: this.collectionRef)
+        ..copyMetadata(this)
+        ..name = identical(name, Helper.unspecified)
+            ? this.name
+            : name as String?
+        ..note = identical(note, Helper.unspecified)
+            ? this.note
+            : note as String?
+        ..editAt = identical(editAt, Helper.unspecified)
+            ? this.editAt
+            : editAt as Timestamp?
+        ..clearAt = identical(clearAt, Helper.unspecified)
+            ? this.clearAt
+            : clearAt as Timestamp?
+        ..isValue = identical(isValue, Helper.unspecified)
+            ? this.isValue
+            : isValue as bool?;
+}
