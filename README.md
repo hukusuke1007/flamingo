@@ -182,7 +182,7 @@ final cleared = user.copyWith(name: null);
 - The type arguments of the lists and the maps in `dynamic` and `Object` are not kept. For example, `List<String>` becomes `List<dynamic>`.
 - The copy refers to the same document, and takes over `createdAt` and `updatedAt`. `Flamingo.initializeApp` is necessary before you copy `Document`, because the reference is used.
 - The fields without the annotation are also copied, except `late` fields and the private fields of a superclass in another file. The models in them are shared with the original.
-- `final` fields are taken over by the constructor (`this.name`). Those with the initial value, such as `final items = <String>[];`, are created again.
+- `final` fields are taken over by the constructor (`this.name`). Those with the initial value, such as `final items = <String>[];`, are created again. Those which are calculated from the elements of a `final` list, such as `first = tags.first`, are calculated again.
 - The annotated `late` fields have to be assigned before you call it.
 - `Collection` and `Counter` have to be created in the constructor, because they refer to the document. The count of `Counter` is taken over.
 - Saving the copy of `copyWith(name: null)` does not clear the value in Firestore, unless the field has `isWriteNotNull: false`. See [Null and initial values](#null-and-initial-values).
@@ -192,7 +192,8 @@ final cleared = user.copyWith(name: null);
 - The class is abstract or generic.
 - The class does not have an unnamed constructor, or it is a factory.
 - The constructor has a required parameter other than the fields (`this.name`), `id`, `documentPath`, `collectionPath` and `collectionRef`.
-- The constructor calculates the value of a `final` field from a parameter, such as `isNew = id == null`, or assigns a `late final` field.
+- The constructor calculates the value of a `final` field from a parameter other than the `final` fields, such as `isNew = id == null`, or assigns a `late final` field. A parameter for `Counter`, such as the number of the shards, is the same.
+- The class has another constructor, which can set a different value to a `final` field.
 - The file has your own extension of `copyWith` for the class.
 - A nested model does not have the generated `copyWith`, or it is not imported. If you import the model by `show`, add the extension, such as `show Address, AddressCopyWithExtension`.
 
@@ -649,6 +650,7 @@ await documentAccessor.increment<int>(
 ```
 
 - `incrementValue` is moved to the batch when you save the document, so it is not added twice even if you save it again before the completion. It is restored if the save fails, or by `discard` of `Batch`.
+- If you write the same model to two or more documents, add them to one `Batch`. If you use a separate `Batch` for each document and only some of them fail, `incrementValue` is not restored.
 - `isClearValue` also clears `incrementValue`. If you set `incrementValue` after that, the value becomes it.
 - In a transaction, call `card.point.onRefresh()` after it succeeds, because `value` is updated only by `Batch` and `DocumentAccessor`.
 - Use it in `Document`, not in `Model`. `update` replaces the whole map of `Model`, so the value before the increment is lost.

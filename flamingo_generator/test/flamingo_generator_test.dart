@@ -35,7 +35,7 @@ class Timestamp {
 }
 class Increment<T extends num> {}
 class Collection<T> {}
-class Counter {}
+class Counter { Counter([Object? parent, String? name, int? shards]); }
 class CollectionReference<T> {}
 ''';
 
@@ -763,9 +763,24 @@ abstract class Base<T> extends Document<T> {
               'User._({required this.raw}); final String raw;',
           false,
         ),
+        (
+          'User({required super.id}) : isNew = id == null; final bool isNew;',
+          false,
+        ),
+        (
+          'User({required this.count}) : first = count; '
+              'int count; final int first;',
+          false,
+        ),
+        (
+          'User({this._secret}) : length = _secret?.length; '
+              'String? _secret; final int? length;',
+          false,
+        ),
         // They are not changed by the copy.
         (
-          r'User({required super.id}) : key = "user/$id"; final String key;',
+          r'User({required String super.id}) : key = "user/$id"; '
+              'final String key;',
           true,
         ),
         (
@@ -774,6 +789,15 @@ abstract class Base<T> extends Document<T> {
           true,
         ),
         ('User({super.id, super.values}) : kind = 1; final int kind;', true),
+        (
+          'User({this.kind = 1}); User.guest() : kind = 2; final int kind;',
+          true,
+        ),
+        (
+          'User() : kind = 1; User.guest() : this(); final int kind;',
+          true,
+        ),
+        ('User(); User.guest(); final int kind = 1;', true),
       ]) {
         final result = await _generate(
           'class User extends Document<User> { $body }',
@@ -802,6 +826,67 @@ abstract class Base<T> extends Document<T> {
           reason: constructor,
         );
       }
+      for (final (constructor, isGenerated) in [
+        ('User({super.id}) : super(kind: "user");', true),
+        ('User({super.id, super.note}) : super(kind: "user");', false),
+      ]) {
+        final result = await _generate(
+          '$base mixin M {} class Mixed<T> = Base<T> with M; '
+          'class User extends Mixed<User> { $constructor }',
+        );
+        expect(
+          result.output,
+          isGenerated
+              ? contains('UserCopyWithExtension on User')
+              : _hasNoCopyWith,
+          reason: 'Mixed: $constructor',
+        );
+      }
+    });
+
+    test('Should not be generated if another constructor sets a different '
+        'value', () async {
+      for (final body in [
+        'User() : kind = 1; User.guest() : kind = 2; final int kind;',
+        '''
+User() : this._(1);
+User.guest() : this._(2);
+User._(this.kind);
+final int kind;''',
+        '''
+User() : kind = 1;
+User._(this.kind);
+factory User.guest() => User._(2);
+final int kind;''',
+      ]) {
+        final result = await _generate(
+          'class User extends Document<User> { $body }',
+        );
+        expect(
+          result.output,
+          allOf(_hasNoCopyWith, contains('another constructor')),
+          reason: body,
+        );
+      }
+    });
+
+    test('Should not be generated if the setting of Counter is lost', () async {
+      for (final (constructor, isGenerated) in [
+        ('User() { counter = Counter(this, "counter", 3); }', true),
+        ('User({int n = 3}) { counter = Counter(this, "counter", n); }', false),
+      ]) {
+        final result = await _generate(
+          'class User extends Document<User> { $constructor '
+          '@SubCollection() late Counter counter; }',
+        );
+        expect(
+          result.output,
+          isGenerated
+              ? _containsCode('..counter.setCount(')
+              : allOf(_hasNoCopyWith, contains('counter depends on')),
+          reason: constructor,
+        );
+      }
     });
 
     test(
@@ -812,6 +897,10 @@ abstract class Base<T> extends Document<T> {
           ('User({required this.code});', false),
           ('User() { code = "a"; }', false),
           ('User({String? code}) { this.code = code ?? ""; }', false),
+          ('User() { this..code = "a"; }', false),
+          ('User() { _init(); } void _init() { code = "a"; }', false),
+          ('User() { this.init(); } void init() { code = "a"; }', false),
+          ('User() { "a".trim(); }', true),
         ]) {
           final result = await _generate(
             'class User extends Document<User> { $constructor '

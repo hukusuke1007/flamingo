@@ -233,26 +233,44 @@ Future<String?> _finalFieldProblem(
   _ConstructorArguments arguments,
   Resolver resolver,
 ) async {
-  final finals = [
-    for (final f in fields)
-      if (f.element.isFinal && !f.isSubCollection) f,
-  ];
-  if (finals.isEmpty) {
+  final targets = fields.where((f) => f.element.isFinal || f.isSubCollection);
+  if (targets.isEmpty) {
     return null;
   }
+  final unnamedConstructor = class$.unnamedConstructor!;
+  final hasOtherConstructor = class$.constructors.any(
+    (c) =>
+        !c.isFactory &&
+        c != unnamedConstructor &&
+        c.redirectedConstructor != unnamedConstructor,
+  );
   final constructorFields = await ConstructorFields.of(
-    class$.unnamedConstructor!,
+    unnamedConstructor,
     unknownParameters: arguments.unknownParameters,
     resolver: resolver,
   );
-  for (final f in finals) {
+  for (final f in targets) {
     final element = f.element.baseElement;
-    if (f.isFinal && constructorFields.unknown.contains(element)) {
-      return 'the final field ${f.name} depends on a parameter of the '
-          'constructor whose value is not kept';
+    if ((f.isFinal || f.isSubCollection) &&
+        constructorFields.unknown.contains(element)) {
+      return '${f.isFinal ? 'the final field ' : ''}${f.name} depends on a '
+          'parameter of the constructor whose value is not kept';
     }
-    if (f.isAssigned && constructorFields.assigned.contains(element)) {
-      return 'the late final field ${f.name} is assigned by the constructor';
+    if (f.isSubCollection) {
+      continue;
+    }
+    if (f.isFinal &&
+        hasOtherConstructor &&
+        !f.element.hasInitializer &&
+        !arguments.finals.contains(f)) {
+      return 'another constructor can set a different value to the final field '
+          '${f.name}';
+    }
+    if (f.isAssigned &&
+        (constructorFields.assigned.contains(element) ||
+            constructorFields.callsMethod)) {
+      return 'the late final field ${f.name} is assigned by the constructor, or '
+          'by the method which it calls';
     }
   }
   return null;
@@ -353,11 +371,15 @@ bool _isNameable(DartType type, LibraryElement library) => switch (type) {
 /// The reference is set by `copyMetadata`, but it is also given to the
 /// constructor if possible, because the constructor can use it.
 class _ConstructorArguments {
-  const _ConstructorArguments._(this.values, this.unknownParameters)
-    : problem = null;
+  const _ConstructorArguments._(
+    this.values,
+    this.unknownParameters,
+    this.finals,
+  ) : problem = null;
   const _ConstructorArguments._problem(String this.problem)
     : values = const [],
-      unknownParameters = const {};
+      unknownParameters = const {},
+      finals = const {};
 
   factory _ConstructorArguments.of(
     ClassElement class$,
@@ -375,6 +397,7 @@ class _ConstructorArguments {
     final fieldsByName = {for (final f in fields) f.name: f};
     final values = <String>[];
     final unknownParameters = <String>{};
+    final finals = <_ClassField>{};
     var canPassPositional = true;
     for (final p in parameters) {
       final field = fieldsByName[_fieldOf(p)?.name];
@@ -383,15 +406,17 @@ class _ConstructorArguments {
           when typeSystem.isAssignableTo(type, p.type)) {
         value = 'this.${p.name}';
         // The ID is created automatically if it was null, for example.
-        if (!p.isRequired) {
+        if (!p.isRequired || typeSystem.isNullable(p.type)) {
           unknownParameters.add(p.name!);
         }
       } else if (field != null &&
           field.isAccessible &&
           typeSystem.isAssignableTo(field.type, p.type) &&
           (p.isRequired || (p.isNamed ? field.isFinal : canPassPositional))) {
-        // copyWith can change the value after it is given.
-        if (field.isAssigned && field.isParameter) {
+        if (field.isFinal) {
+          finals.add(field);
+        } else {
+          // It can be changed after the original was created.
           unknownParameters.add(p.name!);
         }
         value = field.isFinal ? _copyField(field) : 'this.${field.name}';
@@ -407,7 +432,7 @@ class _ConstructorArguments {
       }
       values.add(p.isNamed ? '${p.name}: $value' : value);
     }
-    return _ConstructorArguments._(values, unknownParameters);
+    return _ConstructorArguments._(values, unknownParameters, finals);
   }
 
   final List<String> values;
@@ -415,6 +440,9 @@ class _ConstructorArguments {
   /// The parameters whose values can be different from those which were given to
   /// the constructor of the original.
   final Set<String> unknownParameters;
+
+  /// The final fields whose values are given.
+  final Set<_ClassField> finals;
 
   /// Why the constructor can't be used. It is null if it can be used.
   final String? problem;

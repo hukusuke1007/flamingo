@@ -30,9 +30,17 @@ class ConstructorFields {
   /// the body.
   final Set<FieldElement> assigned = {};
 
+  /// Whether the body calls a method of the class, which can assign the fields.
+  bool callsMethod = false;
+
   Future<void> _visit(ConstructorElement constructor, Set<String> names) async {
     final class$ = constructor.enclosingElement;
     if (flamingoClassChecker.isExactly(class$)) {
+      return;
+    }
+    if (class$ is ClassElement && class$.isMixinApplication) {
+      // `class A = B with C` has the constructors of B.
+      await _visit(constructor.superConstructor!.baseElement, names);
       return;
     }
     final superNames = <String>{};
@@ -106,8 +114,13 @@ class ConstructorFields {
     }
     final assignments = _AssignmentFinder();
     body?.accept(assignments);
-    for (final name in assignments.names) {
-      assigned.addAll(_field(class$, name));
+    callsMethod = callsMethod || assignments.callsMethod;
+    for (final (name, value) in assignments.values) {
+      final field = _field(class$, name);
+      assigned.addAll(field);
+      if (_isFound(value, names)) {
+        unknown.addAll(field);
+      }
     }
     if (next != null) {
       await _visit(next.baseElement, superNames);
@@ -142,7 +155,8 @@ class _ParameterFinder extends RecursiveAstVisitor<void> {
 
   @override
   void visitSimpleIdentifier(SimpleIdentifier node) {
-    if (names.contains(node.name) && isConstructorParameter(node)) {
+    // The name of `this._name` is `name`, though it is used as `_name`.
+    if (isConstructorParameter(node) && names.contains(node.element?.name)) {
       isFound = true;
     }
   }
@@ -150,19 +164,32 @@ class _ParameterFinder extends RecursiveAstVisitor<void> {
 
 /// Finds the assignments such as `name = value` and `this.name = value`.
 class _AssignmentFinder extends RecursiveAstVisitor<void> {
-  final Set<String> names = {};
+  final List<(String name, Expression value)> values = [];
+  bool callsMethod = false;
+
+  @override
+  void visitMethodInvocation(MethodInvocation node) {
+    super.visitMethodInvocation(node);
+    final element = node.methodName.element;
+    if (element is MethodElement &&
+        !element.isStatic &&
+        node.realTarget is ThisExpression?) {
+      callsMethod = true;
+    }
+  }
 
   @override
   void visitAssignmentExpression(AssignmentExpression node) {
     super.visitAssignmentExpression(node);
     final name = switch (node.leftHandSide) {
       SimpleIdentifier(:final name) => name,
-      PropertyAccess(target: ThisExpression(), :final propertyName) =>
+      // Including `this..name = value`.
+      PropertyAccess(realTarget: ThisExpression(), :final propertyName) =>
         propertyName.name,
       _ => null,
     };
     if (name != null && node.writeElement is SetterElement) {
-      names.add(name);
+      values.add((name, node.rightHandSide));
     }
   }
 }

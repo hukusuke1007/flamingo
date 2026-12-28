@@ -9,6 +9,8 @@ class _Address extends Model {
   Map<String, dynamic> toData() => <String, dynamic>{'postCode': postCode};
 }
 
+class _Empty extends Model {}
+
 StorageFile _file(String name) =>
     StorageFile(name: name, path: 'path/$name', url: 'https://example.com');
 
@@ -145,9 +147,11 @@ void main() {
     test('Should write models', () {
       final data = <String, dynamic>{};
       Helper.writeModel(data, 'model', _Address('0000'));
+      Helper.writeModel(data, 'empty', _Empty());
       Helper.writeModelList(data, 'models', [_Address('1111')]);
       expect(data, {
         'model': {'postCode': '0000'},
+        'empty': <String, dynamic>{},
         'models': [
           {'postCode': '1111'},
         ],

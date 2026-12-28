@@ -61,6 +61,9 @@ class FakeWriteBatch extends Fake implements WriteBatch {
   Error? error;
   bool isCommitted = false;
 
+  /// [commit] waits for this.
+  Future<void>? completion;
+
   @override
   void set<T>(DocumentReference<T> document, T data, [SetOptions? options]) =>
       writes.add([document.path, data]);
@@ -76,6 +79,7 @@ class FakeWriteBatch extends Fake implements WriteBatch {
   Future<void> commit() async {
     isCommitted = true;
     await Future<void>.value();
+    await completion;
     if (error case final error?) {
       throw error;
     }

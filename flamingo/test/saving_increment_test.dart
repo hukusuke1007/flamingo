@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math';
 
 import 'package:flamingo/flamingo.dart';
@@ -142,6 +143,16 @@ void main() {
     // After the transaction.
     card.point = card.point.onRefresh();
     expect(card.point.value, 10);
+    expect(card.point.incrementValue, isNull);
+  });
+
+  test('Should be updated by onRefresh after the save is completed', () async {
+    final card = _Card()..point.incrementValue = 10;
+    await accessor.save(card);
+    card.point
+      ..incrementValue = 3
+      ..onRefresh();
+    expect(card.point.value, 13);
     expect(card.point.incrementValue, isNull);
   });
 
@@ -295,6 +306,37 @@ void main() {
       expect(written('point').last, 4);
       expect(card.point.value, 4);
     });
+
+    test(
+      'Should add the values which were saved after that only once',
+      () async {
+        for (final isResetFailed in [false, true]) {
+          final card = _Card()..point.isClearValue = true;
+          final reset = Batch()..save(card);
+          firestore.batches.last.error = StateError('failed');
+          card.point.incrementValue = 3;
+          final adding = Batch()..save(card);
+          firestore.batches.last.error = StateError('failed');
+          await expectLater(reset.commit(), throwsStateError);
+
+          final secondReset = Batch()..save(card);
+          expect(written('point').last, 3);
+          if (isResetFailed) {
+            firestore.batches.last.error = StateError('failed');
+            await expectLater(secondReset.commit(), throwsStateError);
+            expect(card.point.incrementValue, isNull);
+            expect(card.point.promisedValue, 3);
+          } else {
+            await secondReset.commit();
+          }
+          await expectLater(adding.commit(), throwsStateError);
+          expect(card.point.isClearValue, isResetFailed);
+          expect(card.point.incrementValue, isResetFailed ? 3 : isNull);
+          expect(card.point.value, isResetFailed ? isNull : 3);
+          expect(card.point.promisedValue, 3);
+        }
+      },
+    );
   });
 
   test('Should have the result of DocumentAccessor.increment after the failed '
@@ -322,6 +364,110 @@ void main() {
     }
   });
 
+  group('If DocumentAccessor.increment is called while saving', () {
+    Future<void> increment(_Card card, {int value = 1, bool isClear = false}) =>
+        accessor.increment(
+          card.point,
+          card.reference,
+          fieldName: 'point',
+          value: value,
+          isClear: isClear,
+        );
+    void fail() => firestore.batches.last.error = StateError('failed');
+    Future<void> wait(Iterable<Future<void>> futures) => Future.wait([
+      for (final future in futures) future.then((_) {}, onError: (_) {}),
+    ]);
+
+    test('Should be restored unless it was reset', () async {
+      for (final isResetFailed in [false, true]) {
+        final card = _Card()
+          ..point = Increment<int>(value: 5)
+          ..point.incrementValue = 10;
+        final saving = accessor.save(card);
+        fail();
+        final resetting = increment(card, isClear: true);
+        if (isResetFailed) {
+          fail();
+        }
+        await wait([saving, resetting]);
+        expect(card.point.value, isResetFailed ? 5 : 0);
+        expect(card.point.incrementValue, isResetFailed ? 10 : isNull);
+        expect(card.point.promisedValue, isResetFailed ? 15 : 0);
+      }
+    });
+
+    test('Should not be restored if it is reset again', () async {
+      final card = _Card()..point.isClearValue = true;
+      final saving = accessor.save(card);
+      fail();
+      final adding = increment(card, value: 3);
+      fail();
+      await wait([saving]);
+      card.point.isClearValue = true;
+      await wait([adding]);
+      expect(card.point.incrementValue, isNull);
+      expect(card.point.promisedValue, 0);
+    });
+
+    test('Should keep the value which is set after the failure', () async {
+      for (final isFailed in [false, true]) {
+        final card = _Card()..point.isClearValue = true;
+        final saving = accessor.save(card);
+        fail();
+        final adding = increment(card, value: 3);
+        if (isFailed) {
+          fail();
+        }
+        await wait([saving]);
+        card.point.incrementValue = 5;
+        await wait([adding]);
+        expect(card.point.incrementValue, 5);
+        expect(card.point.copy().promisedValue, isFailed ? 5 : 8);
+        await accessor.save(card);
+        expect(written('point').last, isFailed ? 5 : 8);
+      }
+    });
+
+    test('Should be reset after the failed reset', () async {
+      final card = _Card()..point.isClearValue = true;
+      final saving = accessor.save(card);
+      fail();
+      final adding = increment(card, value: 3);
+      await wait([saving, adding]);
+      expect(card.point.promisedValue, 3);
+      final resetting = increment(card, isClear: true);
+      expect(card.point.promisedValue, 0);
+      await wait([resetting]);
+      expect(card.point.promisedValue, 0);
+    });
+
+    test('Should not be written while it can be reset', () async {
+      final card = _Card()..point.incrementValue = 10;
+      final saving = accessor.save(card);
+      fail();
+      final completer = Completer<void>();
+      final resetting = increment(card, isClear: true);
+      firestore.batches.last.completion = completer.future;
+      fail();
+      await wait([saving]);
+      final other = _Card(id: 'b')..point = card.point;
+      await accessor.save(other);
+      expect(written('point').last, isNull);
+      completer.complete();
+      await wait([resetting]);
+      expect(card.point.incrementValue, 10);
+    });
+
+    test('Should not be written to other documents', () async {
+      final card = _Card();
+      final adding = increment(card, value: 3);
+      final saving = accessor.save(_Card(id: 'b')..point = card.point);
+      await wait([adding, saving]);
+      expect(written('point'), [FieldValue.increment(3), isNull]);
+      expect(card.point.value, 3);
+    });
+  });
+
   test('Should not be restored if it was reset after that', () async {
     final card = _Card()..point.incrementValue = 10;
     final first = accessor.save(card);
@@ -338,7 +484,7 @@ void main() {
   // The value is correct in the memory and on the server regardless of the
   // order of the changes, the writes and the errors.
   test('Should have the correct value after random operations', () async {
-    for (var seed = 0; seed < 500; seed++) {
+    for (var seed = 0; seed < 1000; seed++) {
       final random = Random(seed);
       final card = _Card(isRefreshed: random.nextBool());
       firestore.batches.clear();
@@ -346,7 +492,7 @@ void main() {
       var hasValue = false;
       final commits = <Future<void>>[];
       for (var i = 0; i < 12; i++) {
-        switch (random.nextInt(6)) {
+        switch (random.nextInt(7)) {
           case 0 || 1:
             final value = random.nextInt(9) - 4;
             card.point.incrementValue =
@@ -370,6 +516,31 @@ void main() {
               firestore.batches.last.error = StateError('failed');
             }
             commits.add(batch.commit().then((_) {}, onError: (_) {}));
+          case 5:
+            // The caller saves it again if it fails, so it is not expected.
+            final value = random.nextInt(9) - 4;
+            final isFailed = random.nextInt(3) == 0;
+            final isClear = random.nextInt(3) == 0;
+            final saving = accessor.increment(
+              card.point,
+              card.reference,
+              fieldName: 'point',
+              value: value,
+              isClear: isClear,
+            );
+            if (isFailed) {
+              firestore.batches.last.error = StateError('failed');
+              await saving.then((_) {}, onError: (_) {});
+            } else {
+              commits.add(saving);
+              // The values which are not saved yet are written after this.
+              if (isClear) {
+                expected = card.point.incrementValue ?? 0;
+              } else if (!card.point.isClearValue) {
+                expected += value;
+              }
+              hasValue = true;
+            }
           case _:
             await Future<void>.value();
         }

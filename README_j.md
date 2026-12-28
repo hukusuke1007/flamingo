@@ -182,7 +182,7 @@ final cleared = user.copyWith(name: null);
 - `dynamic` と `Object` のフィールドにある `List` と `Map` は、型引数が保たれません。たとえば `List<String>` は `List<dynamic>` になります。
 - コピーは同じドキュメントを参照し、`createdAt` と `updatedAt` を引き継ぎます。参照を使うため、`Document` をコピーする前に `Flamingo.initializeApp` が必要です。
 - アノテーションのないフィールドもコピーされます。ただし、`late` のフィールドと、別のファイルにある親クラスのprivateフィールドは対象外です。アノテーションのないフィールドにあるモデルは、元のモデルと共有されます。
-- `final` のフィールドは、コンストラクタ（`this.name`）で引き継がれます。`final items = <String>[];` のように初期値があるものは、新しく作り直されます。
+- `final` のフィールドは、コンストラクタ（`this.name`）で引き継がれます。`final items = <String>[];` のように初期値があるものは、新しく作り直されます。`first = tags.first` のように `final` の `List` の要素から計算するものは、もう一度計算されます。
 - アノテーションを付けた `late` のフィールドには、`copyWith` を呼ぶ前に値を入れておく必要があります。
 - `Collection` と `Counter` はドキュメントを参照するため、コンストラクタで作成してください。`Counter` のカウントは引き継がれます。
 - `copyWith(name: null)` のコピーを保存しても、フィールドに `isWriteNotNull: false` がなければFirestoreの値は消えません。[nullと初期値](#nullと初期値)を参照してください。
@@ -192,7 +192,8 @@ final cleared = user.copyWith(name: null);
 - クラスがabstractまたはジェネリックである
 - 名前なしのコンストラクタがない、またはfactoryである
 - コンストラクタに、フィールド（`this.name`）と `id`、`documentPath`、`collectionPath`、`collectionRef` 以外の必須の引数がある
-- `isNew = id == null` のように、コンストラクタが引数から `final` のフィールドの値を計算している。または、コンストラクタが `late final` のフィールドに代入している
+- `isNew = id == null` のように、コンストラクタが `final` のフィールド以外の引数から、`final` のフィールドの値を計算している。または、コンストラクタが `late final` のフィールドに代入している。シャード数など、`Counter` に渡す引数も同じです
+- 別のコンストラクタがあり、`final` のフィールドに違う値を設定する可能性がある
 - 同じファイルに、そのクラスの `copyWith` を自分で書いたextensionがある
 - ネストしたモデルに生成された `copyWith` がない、またはimportされていない。モデルを `show` でimportしている場合は、`show Address, AddressCopyWithExtension` のようにextensionも追加してください
 
@@ -648,6 +649,7 @@ await documentAccessor.increment<int>(
 ```
 
 - `incrementValue` は、ドキュメントを保存する時にバッチへ移ります。保存が完了する前にもう一度保存しても、二重に加算されません。保存に失敗した場合と、`Batch` の `discard` を呼んだ場合は元に戻ります。
+- 同じモデルを複数のドキュメントに書き込む場合は、1つの `Batch` にまとめてください。ドキュメントごとに `Batch` を分けて一部だけが失敗すると、`incrementValue` は元に戻りません。
 - `isClearValue` は `incrementValue` も消します。その後に `incrementValue` を設定すると、値は `incrementValue` になります。
 - トランザクションでは、成功した後に `card.point.onRefresh()` を呼んでください。`value` を更新するのは `Batch` と `DocumentAccessor` だけです。
 - `Model` ではなく `Document` で使ってください。`update` は `Model` のマップ全体を置き換えるため、加算する前の値が失われます。

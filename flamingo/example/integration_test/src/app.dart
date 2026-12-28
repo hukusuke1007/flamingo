@@ -80,7 +80,7 @@ void main() {
         find.byWidgetPredicate((widget) {
           if (widget is UserTile &&
               widget.index == 0 &&
-              widget.user.createdAt!.compareTo(now) > 0) {
+              widget.user.createdAt!.compareTo(now) >= 0) {
             user = widget.user;
             return true;
           }
