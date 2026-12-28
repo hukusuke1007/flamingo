@@ -7,6 +7,7 @@ import 'package:build/build.dart';
 import 'package:source_gen/source_gen.dart';
 
 import 'annotated_field.dart';
+import 'constructor_fields.dart';
 import 'copy_with_code.dart';
 
 class FieldValueGenerator extends Generator {
@@ -27,7 +28,7 @@ class FieldValueGenerator extends Generator {
           (hasPart && flamingoClassChecker.isAssignableFrom(element))) {
         values.writeln(await _code(element, fields, buildStep.resolver));
         if (isCopyWithGenerated) {
-          values.writeln(copyWithCode(element));
+          values.writeln(await copyWithCode(element, buildStep.resolver));
         }
       }
     }
@@ -301,7 +302,8 @@ class FieldValueGenerator extends Generator {
 }
 
 /// Finds the members which are accessed without the class name, such as
-/// `static const _defaultName = '';`.
+/// `static const _defaultName = '';`, and the parameters of the primary
+/// constructor.
 class _ClassMemberFinder extends RecursiveAstVisitor<void> {
   bool isFound = false;
 
@@ -315,7 +317,8 @@ class _ClassMemberFinder extends RecursiveAstVisitor<void> {
       ConstructorName() => true,
       _ => false,
     };
-    if (!isQualified && node.element?.enclosingElement is InterfaceElement) {
+    if (isConstructorParameter(node) ||
+        !isQualified && node.element?.enclosingElement is InterfaceElement) {
       isFound = true;
     }
   }

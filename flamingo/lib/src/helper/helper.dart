@@ -36,18 +36,27 @@ class Helper {
     if (entity == null) {
       return;
     }
-    SavingIncrements.onWrite(entity);
-    if (entity.isClearValue) {
-      data[fieldName] = entity is Increment<double> ? 0.0 : 0;
+    final value = SavingIncrements.fieldValue(entity);
+    if (value != null) {
+      data[fieldName] = value;
     } else {
-      if (entity.incrementValue != null) {
-        data[fieldName] = FieldValue.increment(entity.incrementValue!);
-      }
+      _omittedIncrementCount++;
     }
   }
 
+  /// The number of times that [writeIncrement] wrote nothing.
+  static int _omittedIncrementCount = 0;
+
   static void writeModel(Map<String, dynamic> data, String key, Model? model) {
-    data[key] = model?.toData();
+    final previousCount = _omittedIncrementCount;
+    final value = model?.toData();
+    // Firestore replaces the map if the empty map is merged, so the values of
+    // the omitted increments would be lost.
+    if (value == null ||
+        value.isNotEmpty ||
+        _omittedIncrementCount == previousCount) {
+      data[key] = value;
+    }
   }
 
   static void writeModelList(
@@ -74,7 +83,7 @@ class Helper {
     Model? model,
   ) {
     if (model != null) {
-      data[key] = model.toData();
+      writeModel(data, key, model);
     }
   }
 

@@ -85,6 +85,16 @@ void main() {
       expect(query.requests.last.startAfter, '1');
     });
 
+    test('Should ignore the error of loadMore before load', () async {
+      await load(['0', '1']);
+      final more = paging.loadMore();
+      await pumpEventQueue();
+      final moreRequest = query.requests.last;
+      await load(['0', '1']);
+      moreRequest.completer.completeError(Exception());
+      expect(await more, isEmpty);
+    });
+
     test('Should not load more if load is called again', () async {
       await load(['0', '1']);
       final first = paging.load();

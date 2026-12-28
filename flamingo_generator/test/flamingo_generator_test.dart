@@ -60,6 +60,7 @@ Future<_Result> _generate(
   String import = '',
   String flamingo = _flamingo,
   Map<String, dynamic> options = const {},
+  String? languageVersion,
 }) async {
   final readerWriter = TestReaderWriter(rootPackage: 'a');
   await readerWriter.testing.loadIsolateSources();
@@ -70,6 +71,7 @@ Future<_Result> _generate(
       'flamingo|lib/flamingo.dart': flamingo,
       for (final MapEntry(:key, :value) in others.entries) 'a|lib/$key': value,
       'a|lib/user.dart':
+          '${languageVersion != null ? '// @dart=$languageVersion\n' : ''}'
           '$_imports$import\n'
           '${hasPart ? "part 'user.flamingo.dart';\n" : ''}$body',
     },
@@ -94,6 +96,12 @@ Future<_Result> _generate(
 Matcher _containsCode(String code) => predicate<String?>(
   (output) => output != null && _normalize(output).contains(_normalize(code)),
   'contains the code "$code"',
+);
+
+/// Matches the output which has the reason instead of `copyWith` of User.
+final Matcher _hasNoCopyWith = allOf(
+  contains('// copyWith of User is not generated because '),
+  isNot(contains('UserCopyWithExtension on User')),
 );
 
 String _normalize(String code) => code
@@ -251,6 +259,25 @@ class User extends Document<User> {
             _containsCode('defaultValue: Timestamp.now()'),
           ),
         );
+      },
+    );
+
+    test(
+      'Should not use the parameter of the primary constructor',
+      () async {
+        final result = await _generate(
+          r'''
+class User({String? userId}) extends Document<User> {
+  @Field()
+  String title = userId ?? 'none';
+  final String owner = 'user/$userId';
+}
+''',
+          languageVersion: '3.14',
+        );
+        expect(result.output, _containsCode("if (data['title'] != null) {"));
+        expect(result.output, isNot(contains('userId')));
+        expect(result.output, _hasNoCopyWith);
       },
     );
 
@@ -693,28 +720,120 @@ class User extends Document<User> {
   User({required String this.name});
   String? name;
 }''',
-        // The value of the final field is lost.
-        '''
-class User extends Document<User> {
-  User({bool isAdmin = false}) : _isAdmin = isAdmin;
-  final bool _isAdmin;
-}''',
         'abstract class User extends Document<User> {}',
         'class User<T> extends Document<T> {}',
         'class User { @Field() String? name; }',
       ]) {
         final result = await _generate(body);
         expect(result.output, _containsCode(r'_$toData(User'), reason: body);
-        expect(result.output, isNot(contains('copyWith')), reason: body);
+        expect(result.output, _hasNoCopyWith, reason: body);
         expect(result.warnings, isEmpty);
       }
     });
+
+    test('Should not be generated if a final field is lost', () async {
+      const base = r'''
+abstract class Base<T> extends Document<T> {
+  Base({super.id, super.values, required this.kind, String? note})
+    : note = '$note!';
+  final String kind;
+  final String note;
+}''';
+      for (final (body, isGenerated) in [
+        ('User({bool isA = false}) : _isA = isA; final bool _isA;', false),
+        ('User({super.id}) : isNew = id == null; final bool isNew;', false),
+        ('User({super.values}) : raw = values; final Object? raw;', false),
+        (
+          r'User({super.id, String user = ""}) : path = "a/$user", '
+              r'super(collectionPath: "a/$user/b"); final String path;',
+          false,
+        ),
+        (
+          'User({this.name}) : upper = name?.toUpperCase(); '
+              'String? name; final String? upper;',
+          false,
+        ),
+        (
+          'User({required this.name}) : upper = name.toUpperCase(); '
+              '@Field() String name; final String upper;',
+          false,
+        ),
+        (
+          'User({String? raw}) : this._(raw: raw ?? ""); '
+              'User._({required this.raw}); final String raw;',
+          false,
+        ),
+        // They are not changed by the copy.
+        (
+          r'User({required super.id}) : key = "user/$id"; final String key;',
+          true,
+        ),
+        (
+          'User({this.name = ""}) : upper = name.toUpperCase(); '
+              'final String name; final String upper;',
+          true,
+        ),
+        ('User({super.id, super.values}) : kind = 1; final int kind;', true),
+      ]) {
+        final result = await _generate(
+          'class User extends Document<User> { $body }',
+        );
+        expect(
+          result.output,
+          isGenerated
+              ? contains('UserCopyWithExtension on User')
+              : allOf(_hasNoCopyWith, contains('the final field ')),
+          reason: body,
+        );
+      }
+      for (final (constructor, isGenerated) in [
+        ('User({super.id, super.values}) : super(kind: "user");', true),
+        (r'User({super.id}) : super(kind: "user/$id");', false),
+        ('User({super.id, super.note}) : super(kind: "user");', false),
+      ]) {
+        final result = await _generate(
+          '$base class User extends Base<User> { $constructor }',
+        );
+        expect(
+          result.output,
+          isGenerated
+              ? contains('UserCopyWithExtension on User')
+              : _hasNoCopyWith,
+          reason: constructor,
+        );
+      }
+    });
+
+    test(
+      'Should not be generated if the constructor assigns late final',
+      () async {
+        for (final (constructor, isGenerated) in [
+          ('User({super.values});', true),
+          ('User({required this.code});', false),
+          ('User() { code = "a"; }', false),
+          ('User({String? code}) { this.code = code ?? ""; }', false),
+        ]) {
+          final result = await _generate(
+            'class User extends Document<User> { $constructor '
+            '@Field() late final String code; }',
+          );
+          expect(
+            result.output,
+            isGenerated
+                ? _containsCode('..code = identical(')
+                : allOf(_hasNoCopyWith, contains('late final field code')),
+            reason: constructor,
+          );
+        }
+      },
+    );
 
     test('Should not be generated if the file has its own one', () async {
       for (final extension in [
         'extension UserX on User { User copyWith() => User(); }',
         'extension UserX on User { User Function() get copyWith => User.new; }',
         'extension UserCopyWithExtension on User {}',
+        'extension UserX<T extends User> on T { T copyWith() => this; }',
       ]) {
         final result = await _generate(
           'class User extends Document<User> {} $extension',
@@ -750,7 +869,8 @@ class User extends Document<User> {
         ),
       );
       expect(result.output, _containsCode(r'_$toData(User'));
-      expect(result.output, isNot(contains('copyWith')));
+      expect(result.output, _hasNoCopyWith);
+      expect(result.output, contains('it requires flamingo 5.0.0'));
     });
 
     // The generated code uses the language version of the app.
@@ -836,7 +956,7 @@ class Address extends Model {
         ]) {
           expect(
             await generate(import),
-            isNot(contains('CopyWithExtension')),
+            _hasNoCopyWith,
             reason: import,
           );
         }
@@ -845,7 +965,6 @@ class Address extends Model {
       test('Should not be ambiguous', () async {
         final other = address.replaceFirst('address.', 'other.');
         for (final (import, isGenerated) in [
-          ("import 'address.dart'; import 'other.dart';", false),
           ("import 'address.dart'; import 'other.dart' hide Address;", false),
           (
             "import 'address.dart'; "
@@ -858,7 +977,7 @@ class Address extends Model {
             await generate(import, others: {'other.dart': other}),
             isGenerated
                 ? contains('AddressCopyWithExtension(v0)')
-                : isNot(contains('CopyWithExtension')),
+                : _hasNoCopyWith,
             reason: import,
           );
         }

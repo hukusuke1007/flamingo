@@ -109,7 +109,7 @@ class DocumentAccessor implements DocumentAccessorRepository {
       );
       await batch.commit();
     } on Object {
-      increments.discard();
+      increments.rollback();
       rethrow;
     }
     increments

@@ -40,7 +40,7 @@ print(loaded?.name); // hoge
 
 ## はじめに
 
-Flutter 3.44以降が必要です。テストはAndroid、iOS、Webで実行しています。
+Flutter 3.44以降が必要です。Android、iOS、macOS、Web、Windowsに対応しています。テストはAndroid、iOS、Webで実行しています。
 
 ### 1. インストール
 
@@ -75,7 +75,7 @@ Future<void> main() async {
 }
 ```
 
-`rootPath` を指定すると、すべてのモデルがそのドキュメントの下に保存されます。たとえば `rootPath: 'version/1'` の場合は `version/1/user/{id}` になります。
+`rootPath` を指定すると、モデルのコレクションがそのドキュメントの下に作られます。たとえば `rootPath: 'version/1'` の場合は `version/1/user/{id}` になります。`collectionPath` と `documentPath` はFirestoreのルートからのパスなので、`rootPath` は使われません。
 
 ### 3. モデルを作る
 
@@ -122,7 +122,7 @@ dart run build_runner build
 
 | アノテーション | フィールド |
 | --- | --- |
-| `@Field()` | `String`、`int`、`double`、`bool`、`Timestamp`、`DateTime`、`Increment` と、それらの `List`、`Set`、`Map` |
+| `@Field()` | `String`、`int`、`double`、`bool`、`Timestamp`、`DateTime` と、それらの `List`、`Set`、`Map`。[`Increment`](#increment) |
 | `@ModelField()` | [ネストしたモデル](#ネストしたモデル) |
 | `@StorageField()` | [ファイル](#ファイル) |
 | `@SubCollection()` | [サブコレクション](#サブコレクション)と[分散カウンター](#分散カウンター)。キーだけが生成されます |
@@ -137,7 +137,7 @@ final query = User().collectionRef.where(UserKey.name.value, isEqualTo: 'hoge');
 
 | | |
 | --- | --- |
-| Firestoreに値が存在しない場合 | フィールドはnullになります。nullを許可しない型の場合は初期値になります。たとえば `List<String> tags = [];` なら `[]` です |
+| Firestoreに値が存在しない場合 | フィールドはnullになります。nullを許可しない型の場合は初期値になります。たとえば `List<String> tags = [];` なら `[]` です。初期値をコンストラクタで渡す場合と、初期値がクラスのstaticメンバーの場合は、フィールドは変わりません |
 | フィールドがnullのまま保存した場合 | 値は書き込まれ**ません**。Firestoreの値はそのまま残ります。nullを書き込むには `@Field(isWriteNotNull: false)` を使います |
 
 ### コレクション名
@@ -160,7 +160,7 @@ print(user.collectionPath); // user
 
 ### モデルをコピーする
 
-フィールドは書き換えられます。元のモデルに影響を与えずに変更したい場合は、モデルごとに生成される `copyWith` を使ってください。
+フィールドは書き換え可能です。元のモデルに影響を与えずに変更したい場合は、モデルごとに生成される `copyWith` を使ってください。
 
 ```dart
 final user = User()
@@ -179,18 +179,20 @@ final cleared = user.copyWith(name: null);
 ```
 
 - アノテーションを付けたフィールドの `List`、`Set`、`Map`、`Model`、`Increment`、`StorageFile` は、中身もコピーされます。ネストしたモデルは宣言した型としてコピーされるため、サブクラスで追加したフィールドは失われます。
-- コピーは同じドキュメントを参照し、`createdAt` と `updatedAt` を引き継ぎます。
+- `dynamic` と `Object` のフィールドにある `List` と `Map` は、型引数が保たれません。たとえば `List<String>` は `List<dynamic>` になります。
+- コピーは同じドキュメントを参照し、`createdAt` と `updatedAt` を引き継ぎます。参照を使うため、`Document` をコピーする前に `Flamingo.initializeApp` が必要です。
 - アノテーションのないフィールドもコピーされます。ただし、`late` のフィールドと、別のファイルにある親クラスのprivateフィールドは対象外です。アノテーションのないフィールドにあるモデルは、元のモデルと共有されます。
+- `final` のフィールドは、コンストラクタ（`this.name`）で引き継がれます。`final items = <String>[];` のように初期値があるものは、新しく作り直されます。
 - アノテーションを付けた `late` のフィールドには、`copyWith` を呼ぶ前に値を入れておく必要があります。
 - `Collection` と `Counter` はドキュメントを参照するため、コンストラクタで作成してください。`Counter` のカウントは引き継がれます。
 - `copyWith(name: null)` のコピーを保存しても、フィールドに `isWriteNotNull: false` がなければFirestoreの値は消えません。[nullと初期値](#nullと初期値)を参照してください。
 
-次の場合、`copyWith` は生成されません。理由は `dart run build_runner build --verbose` で表示されます。
+次の場合、`copyWith` は生成されません。理由は `*.flamingo.dart` に書き込まれます。
 
 - クラスがabstractまたはジェネリックである
 - 名前なしのコンストラクタがない、またはfactoryである
 - コンストラクタに、フィールド（`this.name`）と `id`、`documentPath`、`collectionPath`、`collectionRef` 以外の必須の引数がある
-- コンストラクタが別の引数から値を入れる `final` フィールドがあり、値を引き継げない
+- `isNew = id == null` のように、コンストラクタが引数から `final` のフィールドの値を計算している。または、コンストラクタが `late final` のフィールドに代入している
 - 同じファイルに、そのクラスの `copyWith` を自分で書いたextensionがある
 - ネストしたモデルに生成された `copyWith` がない、またはimportされていない。モデルを `show` でimportしている場合は、`show Address, AddressCopyWithExtension` のようにextensionも追加してください
 
@@ -245,8 +247,8 @@ await documentAccessor.delete(user);
 | --- | --- | --- |
 | ドキュメントが存在しない場合 | 作成する | エラーになる |
 | 書き込まないフィールド | 残る | 残る |
-| `Map` とネストしたモデル | マージする。削除したキーは残る | 置き換える |
-| `createdAt` | 最初の保存時に入る | 変わらない |
+| `Map` とネストしたモデル | マージする。削除したキーは残る（空になった場合を除く） | 置き換える |
+| `createdAt` | インスタンスに値がなければ入る。既存のドキュメントは、読み込んでから保存する | 変わらない |
 | `updatedAt` | 入る | 入る |
 
 一部のフィールドだけを書き込むには、キーを使います。
@@ -284,6 +286,8 @@ final batch = Batch()
   ..delete(User(id: 'userId'));
 await batch.commit();
 ```
+
+ドキュメントを追加した後にコミットしない場合は、`discard` を呼んでください。ドキュメントの `createdAt`、`updatedAt`、[`Increment`](#increment) が元に戻ります。
 
 コミットの後に処理をしたい場合は、モデルの `onCompleted` をoverrideします。`DocumentAccessor` を使った場合にも呼ばれます。
 
@@ -575,7 +579,7 @@ await storage.delete(post.file!);
 await documentAccessor.update(post);
 ```
 
-Webでは `saveBlob` と `saveBlobWithDoc` を使ってください。
+Webでは `dart:io` の `File` が動作しないため、`saveBlob` と `saveBlobWithDoc` を使ってください。
 
 アップロードの進捗を受け取るには、アップロードの前に `fetch` を呼びます。
 
@@ -643,7 +647,8 @@ await documentAccessor.increment<int>(
 );
 ```
 
-- `incrementValue` は、ドキュメントを保存する時にバッチへ移ります。保存が完了する前にもう一度保存しても、二重に加算されません。保存に失敗すると元に戻ります。
+- `incrementValue` は、ドキュメントを保存する時にバッチへ移ります。保存が完了する前にもう一度保存しても、二重に加算されません。保存に失敗した場合と、`Batch` の `discard` を呼んだ場合は元に戻ります。
+- `isClearValue` は `incrementValue` も消します。その後に `incrementValue` を設定すると、値は `incrementValue` になります。
 - トランザクションでは、成功した後に `card.point.onRefresh()` を呼んでください。`value` を更新するのは `Batch` と `DocumentAccessor` だけです。
 - `Model` ではなく `Document` で使ってください。`update` は `Model` のマップ全体を置き換えるため、加算する前の値が失われます。
 - 0に戻す操作は、サーバーの値に関係なく0を書き込みます。そのため、他のクライアントが同時に行った加算は失われることがあります。
@@ -741,6 +746,6 @@ dart run build_runner build
 4.xから5.0への主な変更点は次のとおりです。その他の変更は[CHANGELOG](https://github.com/hukusuke1007/flamingo/blob/master/flamingo/CHANGELOG.md)を参照してください。
 
 - Webまたは `--obfuscate` でリリースする場合は、`modelName` をoverrideしてください。
-- モデルの `snapshot` と `values` を削除しました。snapshotが必要な場合は、アプリ側で保持してください。
-- `Increment` のための `onCompleted` は不要になりました。削除できます。
+- モデルの `snapshot` と `values` を削除しました。snapshotが必要な場合は、アプリ側で保持してください。モデルのフィールドに入れる場合は、`copyWith` で引き継げるように `final` を付けないでください。
+- `Increment` のための `onCompleted` は不要になりました。削除してください。
 - `copyWith` が生成されます。自分で書いた `copyWith` のextensionがある場合は、[モデルをコピーする](#モデルをコピーする)を参照してください。

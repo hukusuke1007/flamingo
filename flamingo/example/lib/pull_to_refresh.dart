@@ -32,6 +32,10 @@ class _PullToRefreshState extends State<PullToRefresh> {
   bool _isEndNotified = false;
 
   bool _onScroll(ScrollNotification notification) {
+    // The scroll of a list in the slivers, such as a horizontal one.
+    if (notification.depth != 0) {
+      return false;
+    }
     final metrics = notification.metrics;
     if (notification is UserScrollNotification) {
       // It is notified only when the user starts to scroll.

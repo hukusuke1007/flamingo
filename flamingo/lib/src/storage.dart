@@ -1,8 +1,8 @@
 import 'dart:async';
+import 'dart:io' show File;
 
 import 'package:flutter/foundation.dart';
 import 'package:rxdart/rxdart.dart';
-import 'package:universal_io/io.dart';
 
 import '../flamingo.dart';
 

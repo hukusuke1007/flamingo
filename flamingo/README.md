@@ -40,7 +40,7 @@ print(loaded?.name); // hoge
 
 ## Getting started
 
-Flutter 3.44 or later is required. The tests run on Android, iOS and web.
+Flutter 3.44 or later is required. Android, iOS, macOS, web and Windows are supported. The tests run on Android, iOS and web.
 
 ### 1. Install
 
@@ -75,7 +75,7 @@ Future<void> main() async {
 }
 ```
 
-If you specify `rootPath`, all models are saved under the document, such as `version/1/user/{id}` by `rootPath: 'version/1'`.
+If you specify `rootPath`, the collections of the models are created under the document, such as `version/1/user/{id}` by `rootPath: 'version/1'`. It is not used for `collectionPath` and `documentPath`, which are the paths from the root of Firestore.
 
 ### 3. Create a model
 
@@ -122,7 +122,7 @@ dart run build_runner build
 
 | Annotation | Field |
 | --- | --- |
-| `@Field()` | `String`, `int`, `double`, `bool`, `Timestamp`, `DateTime`, `Increment`, and `List`, `Set` and `Map` of them |
+| `@Field()` | `String`, `int`, `double`, `bool`, `Timestamp`, `DateTime`, `List`, `Set` and `Map` of them, and [`Increment`](#increment) |
 | `@ModelField()` | [Nested models](#nested-models) |
 | `@StorageField()` | [Files](#files) |
 | `@SubCollection()` | [Sub collections](#sub-collections) and [distributed counters](#distributed-counter). Only the key is generated |
@@ -137,7 +137,7 @@ final query = User().collectionRef.where(UserKey.name.value, isEqualTo: 'hoge');
 
 | | |
 | --- | --- |
-| The value does not exist in Firestore | The field becomes null. If the type is not nullable, it becomes the initial value, such as `[]` of `List<String> tags = [];` |
+| The value does not exist in Firestore | The field becomes null. If the type is not nullable, it becomes the initial value, such as `[]` of `List<String> tags = [];`. The field is not changed if the initial value is given by the constructor or is a static member of the class |
 | The field is null when you save it | It is **not** written, so the value in Firestore remains. To write null, use `@Field(isWriteNotNull: false)` |
 
 ### Collection name
@@ -179,18 +179,20 @@ final cleared = user.copyWith(name: null);
 ```
 
 - Lists, sets, maps, `Model`, `Increment` and `StorageFile` in the annotated fields are also copied. A nested model is copied as the declared type, so the fields which its subclass adds are lost.
-- The copy refers to the same document, and takes over `createdAt` and `updatedAt`.
+- The type arguments of the lists and the maps in `dynamic` and `Object` are not kept. For example, `List<String>` becomes `List<dynamic>`.
+- The copy refers to the same document, and takes over `createdAt` and `updatedAt`. `Flamingo.initializeApp` is necessary before you copy `Document`, because the reference is used.
 - The fields without the annotation are also copied, except `late` fields and the private fields of a superclass in another file. The models in them are shared with the original.
+- `final` fields are taken over by the constructor (`this.name`). Those with the initial value, such as `final items = <String>[];`, are created again.
 - The annotated `late` fields have to be assigned before you call it.
 - `Collection` and `Counter` have to be created in the constructor, because they refer to the document. The count of `Counter` is taken over.
 - Saving the copy of `copyWith(name: null)` does not clear the value in Firestore, unless the field has `isWriteNotNull: false`. See [Null and initial values](#null-and-initial-values).
 
-`copyWith` is not generated in the following cases. `dart run build_runner build --verbose` shows the reason.
+`copyWith` is not generated in the following cases. The reason is written in `*.flamingo.dart`.
 
 - The class is abstract or generic.
 - The class does not have an unnamed constructor, or it is a factory.
 - The constructor has a required parameter other than the fields (`this.name`), `id`, `documentPath`, `collectionPath` and `collectionRef`.
-- The class has a `final` field which the constructor sets from another parameter, so its value can't be taken over.
+- The constructor calculates the value of a `final` field from a parameter, such as `isNew = id == null`, or assigns a `late final` field.
 - The file has your own extension of `copyWith` for the class.
 - A nested model does not have the generated `copyWith`, or it is not imported. If you import the model by `show`, add the extension, such as `show Address, AddressCopyWithExtension`.
 
@@ -245,8 +247,8 @@ await documentAccessor.delete(user);
 | --- | --- | --- |
 | The document does not exist | Creates it | Throws an error |
 | The fields which are not written | Remain | Remain |
-| Maps and nested models | Merged. The keys which you removed remain | Replaced |
-| `createdAt` | Set at the first time | Not changed |
+| Maps and nested models | Merged. The keys which you removed remain, unless the map becomes empty | Replaced |
+| `createdAt` | Set if the instance does not have it. Load the existing document before you save it | Not changed |
 | `updatedAt` | Set | Set |
 
 To write only some of the fields, use the keys.
@@ -284,6 +286,8 @@ final batch = Batch()
   ..delete(User(id: 'userId'));
 await batch.commit();
 ```
+
+If you do not commit the batch after adding documents, call `discard`. It restores `createdAt`, `updatedAt` and [`Increment`](#increment) of the documents.
 
 Override `onCompleted` of the model to do something after the commit. It is also called by `DocumentAccessor`.
 
@@ -576,7 +580,7 @@ await storage.delete(post.file!);
 await documentAccessor.update(post);
 ```
 
-On web, use `saveBlob` and `saveBlobWithDoc`.
+On web, use `saveBlob` and `saveBlobWithDoc`, because `File` of dart:io does not work.
 
 To get the progress of the upload, call `fetch` before it.
 
@@ -644,7 +648,8 @@ await documentAccessor.increment<int>(
 );
 ```
 
-- `incrementValue` is moved to the batch when you save the document, so it is not added twice even if you save it again before the completion. It is restored if the save fails.
+- `incrementValue` is moved to the batch when you save the document, so it is not added twice even if you save it again before the completion. It is restored if the save fails, or by `discard` of `Batch`.
+- `isClearValue` also clears `incrementValue`. If you set `incrementValue` after that, the value becomes it.
 - In a transaction, call `card.point.onRefresh()` after it succeeds, because `value` is updated only by `Batch` and `DocumentAccessor`.
 - Use it in `Document`, not in `Model`. `update` replaces the whole map of `Model`, so the value before the increment is lost.
 - The reset writes 0 regardless of the value on the server, so the increments of other clients at the same time can be lost.
@@ -742,6 +747,6 @@ dart run build_runner build
 The main changes from 4.x to 5.0 are as follows. See [CHANGELOG](https://github.com/hukusuke1007/flamingo/blob/master/flamingo/CHANGELOG.md) for the others.
 
 - Override `modelName` if you release the app for web or with `--obfuscate`.
-- `snapshot` and `values` of the models are removed. Keep the snapshot by yourself if you need it.
-- `onCompleted` for `Increment` is not necessary. You can remove it.
+- `snapshot` and `values` of the models are removed. If you need the snapshot, keep it by yourself. If you keep it in a field of the model, do not make the field `final`, so that `copyWith` can take it over.
+- `onCompleted` for `Increment` is not necessary. Remove it.
 - `copyWith` is generated. If you have your own extension of `copyWith`, see [Copy a model](#copy-a-model).

@@ -35,6 +35,18 @@ void main() {
       expect(score.promisedValue, 0);
     });
 
+    test('The value which is set after the reset should be added to 0', () {
+      final count = Increment<int>(value: 1)
+        ..isClearValue = true
+        ..incrementValue = 3;
+      expect(count.promisedValue, 3);
+      final data = <String, dynamic>{};
+      Helper.writeIncrement(data, count, 'count');
+      expect(data, {'count': 3});
+      expect(count.onRefresh().value, 3);
+      expect(count.isClearValue, isFalse);
+    });
+
     test('onRefresh should return the entity after the commit', () {
       final count = Increment<int>(value: 1, incrementValue: 2);
       final refreshed = count.onRefresh();
@@ -48,8 +60,9 @@ void main() {
     });
 
     test('copy should not be affected by the original', () {
-      final increment = Increment<int>(value: 1, incrementValue: 2)
-        ..isClearValue = true;
+      final increment = Increment<int>(value: 1)
+        ..isClearValue = true
+        ..incrementValue = 2;
       final copy = increment.copy();
       increment.onRefresh();
       expect(copy.value, 1);

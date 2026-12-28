@@ -26,9 +26,19 @@ class Increment<T extends num> {
   T? incrementValue;
 
   /// Set true to reset the value to 0 by the next save or update.
-  bool isClearValue = false;
+  ///
+  /// It also clears [incrementValue]. If you set [incrementValue] after this,
+  /// the value becomes it.
+  bool get isClearValue => _isClearValue;
+  bool _isClearValue = false;
+  set isClearValue(bool value) {
+    _isClearValue = value;
+    if (value) {
+      incrementValue = null;
+    }
+  }
 
-  /// The changes which are being saved.
+  /// The changes which are being saved, in the order of the writes.
   final List<_Change<T>> _savingChanges = [];
 
   /// Whether [value] is already updated by the commit, for [onRefresh].
@@ -49,7 +59,7 @@ class Increment<T extends num> {
   /// is updated by the commit.
   Increment<T> copy() =>
       Increment<T>(value: value, incrementValue: incrementValue)
-        ..isClearValue = isClearValue;
+        .._isClearValue = isClearValue;
 
   /// Returns the data to increment the field.
   Map<String, dynamic> toData(
@@ -68,7 +78,7 @@ class Increment<T extends num> {
   Increment<T> onRefresh() {
     if (!_isCommitted) {
       _value = _apply(_value, _pendingChange);
-      _clear();
+      _setPending(_Change());
     }
     // This is usually assigned to the field of the document.
     // ignore: avoid_returning_this
@@ -78,67 +88,137 @@ class Increment<T extends num> {
   _Change<T> get _pendingChange =>
       _Change(value: incrementValue, isClear: isClearValue);
 
-  T? _apply(T? value, _Change<T> change) {
-    if (change.isClear) {
-      return _toT(0);
-    }
-    final incrementValue = change.value;
-    return incrementValue != null ? _toT((value ?? 0) + incrementValue) : value;
+  void _setPending(_Change<T> change) {
+    incrementValue = change.value;
+    _isClearValue = change.isClear;
   }
+
+  T? _apply(T? value, _Change<T> change) => change.isEmpty
+      ? value
+      : _toT((change.isClear ? 0 : value ?? 0) + (change.value ?? 0));
 
   T _toT(num value) =>
       (this is Increment<double> ? value.toDouble() : value) as T;
 
-  void _clear() {
-    incrementValue = null;
-    isClearValue = false;
+  _Change<T> _merge(List<_Change<T>> changes) =>
+      changes.fold(_Change(), (merged, change) {
+        final value = change.value;
+        if (change.isClear) {
+          return _Change(value: value, isClear: true);
+        }
+        return value == null
+            ? merged
+            : _Change(
+                value: _toT((merged.value ?? 0) + value),
+                isClear: merged.isClear,
+              );
+      });
+
+  /// The changes which are being saved to other documents, but not to
+  /// [document].
+  List<_Change<T>> _changesFor(Object document) => [
+    for (final change in _savingChanges)
+      if (change.isRestorable && !change.documents.contains(document)) change,
+  ];
+
+  /// Returns the value to be written to [document], which is null if the
+  /// document is not saved by [SavingIncrements.record].
+  Object? _fieldValue(Object? document) {
+    final change = _merge([
+      if (document != null) ..._changesFor(document),
+      _pendingChange,
+    ]);
+    final value = change.value;
+    if (change.isClear) {
+      return value ?? _toT(0);
+    }
+    return value != null ? FieldValue.increment(value) : null;
   }
 
-  _SavingIncrement<T> _startSaving() {
-    final saving = _SavingIncrement(this, _pendingChange);
-    _clear();
-    return saving;
-  }
-}
-
-class _Change<T extends num> {
-  const _Change({required this.value, required this.isClear});
-
-  final T? value;
-  final bool isClear;
-}
-
-/// The change of [increment] which is being saved.
-class _SavingIncrement<T extends num> {
-  _SavingIncrement(this.increment, this.change) {
-    increment._savingChanges.add(change);
+  /// Moves the values to be saved to the returned changes.
+  List<_Change<T>> _startSaving(Object document) {
+    final pending = _pendingChange;
+    final changes = _changesFor(document);
+    if (!pending.isEmpty) {
+      _setPending(_Change());
+      _savingChanges.add(pending);
+      changes.add(pending);
+    }
+    for (final change in changes) {
+      change
+        ..documents.add(document)
+        ..writeCount += 1;
+    }
+    return changes;
   }
 
-  final Increment<T> increment;
-  final _Change<T> change;
-
-  void commit() {
-    discard();
-    increment
-      .._value = increment._apply(increment._value, change)
-      .._isCommitted = true;
+  _Change<T> _startSavingValue(num value, {required bool isClear}) {
+    final change = _Change<T>(
+      value: isClear ? null : _toT(value),
+      isClear: isClear,
+      isRestorable: false,
+    )..writeCount = 1;
+    _savingChanges.add(change);
+    return change;
   }
 
-  void rollback() {
-    discard();
-    if (increment.isClearValue) {
-      // The value is reset by the next save in any case.
+  void _commit(_Change<T> change) {
+    // It is already applied if it was written to two or more documents.
+    if (_savingChanges.remove(change)) {
+      _value = _apply(_value, change);
+    }
+  }
+
+  void _rollback(_Change<T> change) {
+    change.writeCount--;
+    final index = _savingChanges.indexOf(change);
+    if (change.writeCount > 0 || index == -1) {
       return;
     }
-    increment.isClearValue = change.isClear;
-    if (change.value case final value?) {
-      increment.incrementValue = increment._toT(
-        value + (increment.incrementValue ?? 0),
+    final laterChanges = _savingChanges.sublist(index + 1);
+    _savingChanges.removeAt(index);
+    if (change.isMerged) {
+      if (!change.isRestorable && isClearValue) {
+        incrementValue = _toT((incrementValue ?? 0) - change.value!);
+      }
+    } else if (change.isRestorable &&
+        // Otherwise the value is reset after this change in any case.
+        !isClearValue &&
+        !laterChanges.any((later) => later.isClear)) {
+      if (change.isClear) {
+        // The value has to be reset before them, but they are already written.
+        // The next save writes the value after them.
+        for (final later in laterChanges) {
+          later.isMerged = true;
+        }
+      }
+      _setPending(
+        _merge([change, if (change.isClear) ...laterChanges, _pendingChange]),
       );
     }
   }
+}
 
-  void discard() => increment._savingChanges.remove(change);
+/// Resets the value to 0 if [isClear] is true, and adds [value].
+class _Change<T extends num> {
+  _Change({this.value, this.isClear = false, this.isRestorable = true});
+
+  final T? value;
+  final bool isClear;
+
+  /// Whether this is saved again by the document if the commit fails.
+  final bool isRestorable;
+
+  /// The documents to which this was written.
+  final Set<Object> documents = {};
+
+  /// The number of the writes which are neither completed nor failed.
+  int writeCount = 0;
+
+  /// Whether this was merged into the reset which is saved after this.
+  bool isMerged = false;
+
+  bool get isEmpty => value == null && !isClear;
 }
 
 /// The increments which are saved by one write, to update them according to the
@@ -146,76 +226,87 @@ class _SavingIncrement<T extends num> {
 ///
 /// This is internal, and not exported.
 class SavingIncrements {
-  SavingIncrements._(this._increments);
+  SavingIncrements._(this._changes);
 
   /// Calls [toData], and calls [write] with its result.
   ///
   /// The values to be saved of the increments which [toData] wrote are moved to
   /// the returned instance after [write] succeeds.
+  ///
+  /// The value which is being saved is not written to the same [reference]
+  /// again, but it is written to other documents.
   factory SavingIncrements.record(
+    DocumentReference reference,
     Map<String, dynamic> Function() toData,
     void Function(Map<String, dynamic> data) write,
   ) {
-    final written = _written = Set.identity();
+    final firestore = reference.firestore;
+    final document = (
+      firestore.app.name,
+      firestore.databaseId,
+      reference.path,
+    );
+    final increments = Set<Increment>.identity();
+    final previous = _recording;
+    _recording = (document: document, increments: increments);
     try {
       write(toData());
     } finally {
-      _written = null;
+      _recording = previous;
     }
-    return SavingIncrements._([
-      for (final increment in written) increment._startSaving(),
-    ]);
+    return SavingIncrements._({
+      for (final increment in increments)
+        increment: increment._startSaving(document),
+    });
   }
 
   /// Saves [value], or 0 if [isClear] is true, regardless of
   /// [Increment.incrementValue].
-  static SavingIncrements of<T extends num>(
-    Increment<T> increment, {
+  ///
+  /// It is not restored, because the caller has the value.
+  factory SavingIncrements.of(
+    Increment increment, {
     required num value,
     required bool isClear,
-  }) => SavingIncrements._([
-    _SavingIncrement<T>(
-      increment,
-      _Change(value: increment._toT(value), isClear: isClear),
-    ),
-  ]);
+  }) => SavingIncrements._({
+    increment: [increment._startSavingValue(value, isClear: isClear)],
+  });
 
-  /// The increments which are written by `toData` of [SavingIncrements.record].
-  static Set<Increment>? _written;
+  /// `toData` which is called by [SavingIncrements.record].
+  static ({Object document, Set<Increment> increments})? _recording;
 
-  final List<_SavingIncrement> _increments;
+  final Map<Increment, List<_Change>> _changes;
 
-  /// Notifies that `toData` wrote [increment].
-  static void onWrite(Increment increment) => _written?.add(increment);
+  /// Returns the value to be written for [increment]. It is null if there is
+  /// nothing to be written.
+  static Object? fieldValue(Increment increment) {
+    final recording = _recording;
+    recording?.increments.add(increment);
+    return increment._fieldValue(recording?.document);
+  }
 
   /// Updates [Increment.value].
   ///
   /// [Increment.onRefresh] does nothing until [close] is called, because it is
   /// usually called in `onCompleted`.
   void commit() {
-    for (final increment in _increments) {
-      increment.commit();
+    for (final MapEntry(key: increment, value: changes) in _changes.entries) {
+      changes.forEach(increment._commit);
+      increment._isCommitted = true;
     }
   }
 
   /// Call this after `onCompleted`.
   void close() {
-    for (final _SavingIncrement(:increment) in _increments) {
+    for (final increment in _changes.keys) {
       increment._isCommitted = false;
     }
   }
 
   /// Restores the values, to be saved by the next save or update.
   void rollback() {
-    for (final increment in _increments) {
-      increment.rollback();
-    }
-  }
-
-  /// Forgets the values without restoring them.
-  void discard() {
-    for (final increment in _increments) {
-      increment.discard();
+    for (final MapEntry(key: increment, value: changes) in _changes.entries) {
+      changes.reversed.forEach(increment._rollback);
     }
   }
 }

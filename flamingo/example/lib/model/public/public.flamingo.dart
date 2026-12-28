@@ -33,3 +33,5 @@ Map<String, dynamic> _$toData(Public<dynamic> doc) {
 void _$fromData(Public<dynamic> doc, Map<String, dynamic> data) {
   doc.domain = Helper.valueFromKey<String?>(data, 'domain', defaultValue: null);
 }
+
+// copyWith of Public is not generated because it is abstract or generic.

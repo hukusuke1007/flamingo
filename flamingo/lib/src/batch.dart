@@ -63,6 +63,13 @@ abstract class BatchRepository {
   /// If `onCompleted` throws an error, it is rethrown after all of them are
   /// called. The documents are already saved in this case.
   Future<void> commit();
+
+  /// Restores `createdAt`, `updatedAt` and the increments of the documents.
+  ///
+  /// Call this if you do not call [commit] after adding documents. The batch
+  /// can't be used after this. If a method to add a write throws an error, this
+  /// is called automatically.
+  void discard();
 }
 
 /// Writes documents at once. All of them fail if one of them fails.
@@ -77,6 +84,7 @@ class Batch implements BatchRepository {
 
   WriteBatch? _writeBatch;
   FirebaseFirestore? _firestore;
+  bool _isDiscarded = false;
   final List<_BatchDocument> _batchDocument = [];
 
   @override
@@ -87,17 +95,20 @@ class Batch implements BatchRepository {
     final nowAt = Timestamp.now();
     final createdAt = document.createdAt ?? nowAt;
     final documentReference = reference ?? document.reference;
-    final writeBatch = _batchFor(documentReference);
-    final increments = SavingIncrements.record(
-      document.toData,
-      (data) => writeBatch.set(
+    final increments = _write(
+      documentReference,
+      (writeBatch) => SavingIncrements.record(
         documentReference,
-        <String, dynamic>{
-          ...data,
-          document.createdFieldValueKey: createdAt,
-          document.updatedFieldValueKey: nowAt,
-        },
-        SetOptions(merge: true),
+        document.toData,
+        (data) => writeBatch.set(
+          documentReference,
+          <String, dynamic>{
+            ...data,
+            document.createdFieldValueKey: createdAt,
+            document.updatedFieldValueKey: nowAt,
+          },
+          SetOptions(merge: true),
+        ),
       ),
     );
     _add(
@@ -116,13 +127,16 @@ class Batch implements BatchRepository {
   }) {
     final nowAt = Timestamp.now();
     final documentReference = reference ?? document.reference;
-    final writeBatch = _batchFor(documentReference);
-    final increments = SavingIncrements.record(
-      document.toData,
-      (data) => writeBatch.update(documentReference, <String, dynamic>{
-        ...data,
-        document.updatedFieldValueKey: nowAt,
-      }),
+    final increments = _write(
+      documentReference,
+      (writeBatch) => SavingIncrements.record(
+        documentReference,
+        document.toData,
+        (data) => writeBatch.update(documentReference, <String, dynamic>{
+          ...data,
+          document.updatedFieldValueKey: nowAt,
+        }),
+      ),
     );
     _add(
       document,
@@ -139,7 +153,7 @@ class Batch implements BatchRepository {
     DocumentReference? reference,
   }) {
     final documentReference = reference ?? document.reference;
-    _batchFor(documentReference).delete(documentReference);
+    _write(documentReference, (batch) => batch.delete(documentReference));
     _add(
       document,
       ExecuteType.delete,
@@ -157,16 +171,19 @@ class Batch implements BatchRepository {
     String updatedFieldValueKey = documentUpdatedAtKey,
   }) {
     final nowAt = Timestamp.now();
-    _batchFor(reference).set(
+    _write(
       reference,
-      <String, dynamic>{
-        ...values,
-        if (isTimestamp) ...{
-          createdFieldValueKey: nowAt,
-          updatedFieldValueKey: nowAt,
+      (batch) => batch.set(
+        reference,
+        <String, dynamic>{
+          ...values,
+          if (isTimestamp) ...{
+            createdFieldValueKey: nowAt,
+            updatedFieldValueKey: nowAt,
+          },
         },
-      },
-      SetOptions(merge: true),
+        SetOptions(merge: true),
+      ),
     );
   }
 
@@ -177,28 +194,32 @@ class Batch implements BatchRepository {
     bool isTimestamp = false,
     String updatedFieldValueKey = documentUpdatedAtKey,
   }) {
-    _batchFor(reference).update(reference, <String, dynamic>{
-      ...values,
-      if (isTimestamp) updatedFieldValueKey: Timestamp.now(),
-    });
+    _write(
+      reference,
+      (batch) => batch.update(reference, <String, dynamic>{
+        ...values,
+        if (isTimestamp) updatedFieldValueKey: Timestamp.now(),
+      }),
+    );
   }
 
   @override
   void deleteWithReference(DocumentReference reference) {
-    _batchFor(reference).delete(reference);
+    _write(reference, (batch) => batch.delete(reference));
   }
 
   @override
   Future<void> commit() async {
+    if (_isDiscarded) {
+      throw StateError(_discardedMessage);
+    }
     // The batch can't be used again, so release the documents in any case.
     final documents = [..._batchDocument];
     _batchDocument.clear();
     try {
       await _writeBatch?.commit();
     } on Object {
-      for (final item in documents.reversed) {
-        item.restore();
-      }
+      _restore(documents);
       rethrow;
     }
     for (final item in documents) {
@@ -217,6 +238,39 @@ class Batch implements BatchRepository {
     }
     if (error case (final e, final stackTrace)) {
       Error.throwWithStackTrace(e, stackTrace);
+    }
+  }
+
+  @override
+  void discard() {
+    _isDiscarded = true;
+    _restore(_batchDocument);
+    _batchDocument.clear();
+  }
+
+  static const _discardedMessage =
+      'The batch can not be used, because discard() was called or adding a '
+      'write to it failed.';
+
+  void _restore(List<_BatchDocument> documents) {
+    for (final item in documents.reversed) {
+      item.restore();
+    }
+  }
+
+  /// Calls [write]. The batch is not committed without the write if it fails.
+  R _write<R>(
+    DocumentReference reference,
+    R Function(WriteBatch batch) write,
+  ) {
+    if (_isDiscarded) {
+      throw StateError(_discardedMessage);
+    }
+    try {
+      return write(_batchFor(reference));
+    } on Object {
+      discard();
+      rethrow;
     }
   }
 

@@ -1,3 +1,5 @@
+import 'dart:io' show Platform;
+
 import 'package:cloud_firestore/cloud_firestore.dart'
     show
         CollectionReference,
@@ -8,7 +10,6 @@ import 'package:cloud_firestore/cloud_firestore.dart'
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_storage/firebase_storage.dart' show FirebaseStorage;
 import 'package:flutter/foundation.dart';
-import 'package:universal_io/io.dart';
 
 // These classes are for the pipeline of cloud_firestore. They are hidden because
 // `Field` conflicts with `@Field()` of flamingo_annotation, and `Type` conflicts

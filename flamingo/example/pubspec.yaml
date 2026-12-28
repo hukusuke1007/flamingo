@@ -26,7 +26,6 @@ dev_dependencies:
   integration_test:
     sdk: flutter
   pedantic_mono: ^1.39.0
-  universal_io: ^2.3.1
   web: ^1.1.1
 
 # Uses the annotations in this repository, like the packages above.

@@ -82,10 +82,18 @@ class CollectionPaging<T extends Document<T>> {
     if (loadCount != _loadCount) {
       return [];
     }
-    final snapshots = await _load(
-      source,
-      startAfterDocument: _startAfterDocument,
-    );
+    final List<DocumentSnapshot<Map<String, dynamic>>> snapshots;
+    try {
+      snapshots = await _load(
+        source,
+        startAfterDocument: _startAfterDocument,
+      );
+    } on Object {
+      if (loadCount != _loadCount) {
+        return [];
+      }
+      rethrow;
+    }
     if (loadCount != _loadCount) {
       return [];
     }

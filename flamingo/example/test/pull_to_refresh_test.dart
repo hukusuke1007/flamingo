@@ -63,6 +63,33 @@ void main() {
     expect(loadMoreCount, 1);
   });
 
+  testWidgets('Should not load more by the list in the slivers', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      CupertinoApp(
+        home: PullToRefresh(
+          onLoadMore: () async => loadMoreCount++,
+          slivers: [
+            SliverToBoxAdapter(
+              child: SizedBox(
+                height: 100,
+                child: ListView.builder(
+                  scrollDirection: Axis.horizontal,
+                  itemCount: 20,
+                  itemBuilder: (context, index) => const SizedBox(width: 100),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    await tester.fling(find.byType(ListView), const Offset(-500, 0), 5000);
+    await tester.pumpAndSettle();
+    expect(loadMoreCount, 0);
+  });
+
   testWidgets('Should load more by the mouse wheel', (tester) async {
     await pump(tester);
     final pointer = TestPointer(1, PointerDeviceKind.mouse);

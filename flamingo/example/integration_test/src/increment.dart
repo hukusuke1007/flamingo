@@ -6,6 +6,31 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'utils.dart';
 
+class _Document extends Document<_Document> {
+  @override
+  String get modelName => 'incrementmodel';
+
+  final _Model model = _Model();
+
+  @override
+  Map<String, dynamic> toData() {
+    final data = <String, dynamic>{};
+    writeModel(data, 'model', model);
+    return data;
+  }
+}
+
+class _Model extends Model {
+  final Increment<int> count = Increment<int>();
+
+  @override
+  Map<String, dynamic> toData() {
+    final data = <String, dynamic>{};
+    writeIncrement(data, count, 'count');
+    return data;
+  }
+}
+
 Future<CreditCard> _load(CreditCard card) async =>
     (await documentAccessor.load<CreditCard>(CreditCard(id: card.id)))!;
 
@@ -66,6 +91,33 @@ void main() {
     );
     expect(card.point.value, isNull);
     expect(card.point.incrementValue, 10);
+  });
+
+  test('Should not be cleared in Model by the next save', () async {
+    final document = _Document();
+    document.model.count.incrementValue = 10;
+    await documentAccessor.save(document);
+    await documentAccessor.save(document);
+    expect((await loadRaw(document))!['model'], {'count': 10});
+    expect(document.model.count.value, 10);
+
+    // Firestore replaces the map by the empty one, so it must not be written.
+    await documentAccessor.saveRaw(<String, dynamic>{
+      'model': <String, dynamic>{},
+    }, document.reference);
+    expect((await loadRaw(document))!['model'], isEmpty);
+  });
+
+  test('Should be written to two documents', () async {
+    final card = CreditCard()..point.incrementValue = 10;
+    final mirror = CreditCard();
+    await (Batch()
+          ..save(card)
+          ..save(card, reference: mirror.reference))
+        .commit();
+    expect(card.point.value, 10);
+    expect((await _load(card)).point.value, 10);
+    expect((await _load(mirror)).point.value, 10);
   });
 
   // https://github.com/hukusuke1007/flamingo/issues/31

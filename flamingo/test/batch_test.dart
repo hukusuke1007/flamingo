@@ -91,6 +91,25 @@ void main() {
     });
   });
 
+  test('Should restore the documents by discard', () async {
+    final user = _User();
+    final batch = Batch()..save(user);
+    expect(user.createdAt, isNotNull);
+    batch.discard();
+    expect(user.createdAt, isNull);
+    expect(batch.isAddedDocument, isFalse);
+    expect(() => batch.save(user), throwsStateError);
+    await expectLater(batch.commit(), throwsStateError);
+    expect(lastBatch().isCommitted, isFalse);
+    expect(user.completed, isEmpty);
+
+    // Nothing is restored after the commit.
+    final committed = Batch()..save(user);
+    await committed.commit();
+    committed.discard();
+    expect(user.createdAt, isNotNull);
+  });
+
   test('Should call onCompleted of all documents if it throws', () async {
     final userA = _User()..error = StateError('failed');
     final userB = _User();
@@ -112,14 +131,16 @@ void main() {
       expect(other.batches.single.writes.single.first, 'users/a');
     });
 
-    test('Should not be mixed in the batch', () {
+    test('Should not be mixed in the batch', () async {
       final other = FakeFirestore(databaseId: 'other');
       final batch = Batch()..save(_User());
       expect(
         () => batch.save(_User(collectionRef: other.collection('users'))),
         throwsArgumentError,
       );
-      expect(batch.addedDocumentCount, 1);
+      expect(batch.addedDocumentCount, 0);
+      await expectLater(batch.commit(), throwsStateError);
+      expect(firestore.batches.single.isCommitted, isFalse);
     });
 
     test('Should not be required for the empty batch', () async {

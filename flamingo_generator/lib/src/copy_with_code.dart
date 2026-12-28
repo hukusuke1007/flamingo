@@ -5,6 +5,7 @@ import 'package:build/build.dart';
 import 'package:source_gen/source_gen.dart';
 
 import 'annotated_field.dart';
+import 'constructor_fields.dart';
 
 /// The classes of flamingo which have `copy()`.
 const _copyableChecker = TypeChecker.any([
@@ -22,17 +23,17 @@ const _collectionChecker = TypeChecker.typeNamedLiterally(
 
 /// Returns the extension which has `copyWith` of [class$].
 ///
-/// Returns the empty string if the generated code can't create or copy it.
+/// Returns the comment about the reason if the generated code can't create or
+/// copy it.
 ///
 /// The generated code must not use the syntax of Dart 3, because the language
 /// version of the app can be older than that of this package.
-String copyWithCode(ClassElement class$) {
+Future<String> copyWithCode(ClassElement class$, Resolver resolver) async {
   final reason = _isSupported(class$.library)
-      ? _reasonNotCopyable(class$)
+      ? await _reasonNotCopyable(class$, resolver)
       : 'it requires flamingo 5.0.0 or later';
   if (reason != null) {
-    log.info('copyWith of ${class$.name} is not generated because $reason.');
-    return '';
+    return '// copyWith of ${class$.name} is not generated because $reason.';
   }
   final fields = _ClassField.of(class$);
   final parameters = fields.where((f) => f.isParameter);
@@ -159,7 +160,11 @@ String _copyNotNull(
 }
 
 /// Returns null if `copyWith` of [class$] is generated.
-String? _reasonNotCopyable(ClassElement class$, [Set<Element>? visited]) {
+Future<String?> _reasonNotCopyable(
+  ClassElement class$,
+  Resolver resolver, [
+  Set<Element>? visited,
+]) async {
   final classes = visited ?? {};
   if (!classes.add(class$)) {
     return null;
@@ -177,7 +182,7 @@ String? _reasonNotCopyable(ClassElement class$, [Set<Element>? visited]) {
   final hasOwn = library.extensions.any(
     (e) =>
         e.name == _extensionName(class$) ||
-        e.extendedType.element == class$ &&
+        _extendedClass(e) == class$ &&
             (e.getMethod('copyWith') != null ||
                 e.getGetter('copyWith') != null),
   );
@@ -185,7 +190,10 @@ String? _reasonNotCopyable(ClassElement class$, [Set<Element>? visited]) {
     return 'the file already has an extension for it';
   }
   final fields = _ClassField.of(class$);
-  final problem = _ConstructorArguments.of(class$, fields).problem;
+  final arguments = _ConstructorArguments.of(class$, fields);
+  final problem =
+      arguments.problem ??
+      await _finalFieldProblem(class$, fields, arguments, resolver);
   if (problem != null) {
     return problem;
   }
@@ -197,7 +205,12 @@ String? _reasonNotCopyable(ClassElement class$, [Set<Element>? visited]) {
       return 'the type of ${f.name} is not imported without a prefix';
     }
     for (final model in _models(f.type)) {
-      final reason = _reasonNotCopyableFrom(library, model, classes);
+      final reason = await _reasonNotCopyableFrom(
+        library,
+        model,
+        resolver,
+        classes,
+      );
       if (reason != null) {
         return '${f.name} has ${model.name}, which is not copied because '
             '$reason';
@@ -207,12 +220,51 @@ String? _reasonNotCopyable(ClassElement class$, [Set<Element>? visited]) {
   return null;
 }
 
+/// The class of [extension], including `extension on T` of `T extends User`.
+Element? _extendedClass(ExtensionElement extension) {
+  final type = extension.extendedType;
+  return (type is TypeParameterType ? type.bound : type).element;
+}
+
+/// Returns why the values of the final fields can't be taken over.
+Future<String?> _finalFieldProblem(
+  ClassElement class$,
+  List<_ClassField> fields,
+  _ConstructorArguments arguments,
+  Resolver resolver,
+) async {
+  final finals = [
+    for (final f in fields)
+      if (f.element.isFinal && !f.isSubCollection) f,
+  ];
+  if (finals.isEmpty) {
+    return null;
+  }
+  final constructorFields = await ConstructorFields.of(
+    class$.unnamedConstructor!,
+    unknownParameters: arguments.unknownParameters,
+    resolver: resolver,
+  );
+  for (final f in finals) {
+    final element = f.element.baseElement;
+    if (f.isFinal && constructorFields.unknown.contains(element)) {
+      return 'the final field ${f.name} depends on a parameter of the '
+          'constructor whose value is not kept';
+    }
+    if (f.isAssigned && constructorFields.assigned.contains(element)) {
+      return 'the late final field ${f.name} is assigned by the constructor';
+    }
+  }
+  return null;
+}
+
 /// Returns null if [library] can use `copyWith` of [model].
-String? _reasonNotCopyableFrom(
+Future<String?> _reasonNotCopyableFrom(
   LibraryElement library,
   ClassElement model,
+  Resolver resolver,
   Set<Element> visited,
-) {
+) async {
   final name = _extensionName(model);
   if (!_isVisible(model, library)) {
     return '$name is not imported, or is imported from two or more files';
@@ -224,7 +276,7 @@ String? _reasonNotCopyableFrom(
         ? null
         : '$name does not exist';
   }
-  return _reasonNotCopyable(model, visited);
+  return await _reasonNotCopyable(model, resolver, visited);
 }
 
 bool _isSamePackage(LibraryElement a, LibraryElement b) =>
@@ -301,7 +353,11 @@ bool _isNameable(DartType type, LibraryElement library) => switch (type) {
 /// The reference is set by `copyMetadata`, but it is also given to the
 /// constructor if possible, because the constructor can use it.
 class _ConstructorArguments {
-  const _ConstructorArguments._(this.values, [this.problem]);
+  const _ConstructorArguments._(this.values, this.unknownParameters)
+    : problem = null;
+  const _ConstructorArguments._problem(String this.problem)
+    : values = const [],
+      unknownParameters = const {};
 
   factory _ConstructorArguments.of(
     ClassElement class$,
@@ -309,8 +365,7 @@ class _ConstructorArguments {
   ) {
     final constructor = class$.unnamedConstructor;
     if (constructor == null || constructor.isFactory) {
-      return const _ConstructorArguments._(
-        [],
+      return const _ConstructorArguments._problem(
         'it does not have the unnamed constructor, or it is a factory',
       );
     }
@@ -319,9 +374,7 @@ class _ConstructorArguments {
     final references = _references(class$, parameters);
     final fieldsByName = {for (final f in fields) f.name: f};
     final values = <String>[];
-    final passedFields = <_ClassField>{};
-    // Whether the constructor gets a value which is unknown to this.
-    var isUnknown = false;
+    final unknownParameters = <String>{};
     var canPassPositional = true;
     for (final p in parameters) {
       final field = fieldsByName[_fieldOf(p)?.name];
@@ -329,54 +382,39 @@ class _ConstructorArguments {
       if (references[p.name] case final type?
           when typeSystem.isAssignableTo(type, p.type)) {
         value = 'this.${p.name}';
+        // The ID is created automatically if it was null, for example.
+        if (!p.isRequired) {
+          unknownParameters.add(p.name!);
+        }
       } else if (field != null &&
           field.isAccessible &&
           typeSystem.isAssignableTo(field.type, p.type) &&
           (p.isRequired || (p.isNamed ? field.isFinal : canPassPositional))) {
-        passedFields.add(field);
+        // copyWith can change the value after it is given.
+        if (field.isAssigned && field.isParameter) {
+          unknownParameters.add(p.name!);
+        }
         value = field.isFinal ? _copyField(field) : 'this.${field.name}';
       } else if (p.isRequired) {
-        return _ConstructorArguments._(
-          const [],
+        return _ConstructorArguments._problem(
           'it is unknown what to give to the parameter ${p.name} of the '
           'constructor',
         );
       } else {
         canPassPositional = canPassPositional && p.isNamed;
-        isUnknown =
-            isUnknown ||
-            !_documentParameters.contains(p.name) &&
-                !(field?.isAssigned ?? false);
+        unknownParameters.add(p.name!);
         continue;
       }
       values.add(p.isNamed ? '${p.name}: $value' : value);
     }
-    if (isUnknown) {
-      for (final f in fields) {
-        if (f.isFinal &&
-            !f.isSubCollection &&
-            !f.element.hasInitializer &&
-            !passedFields.contains(f)) {
-          return _ConstructorArguments._(
-            const [],
-            'the final field ${f.name} can not be copied',
-          );
-        }
-      }
-    }
-    return _ConstructorArguments._(values);
+    return _ConstructorArguments._(values, unknownParameters);
   }
 
-  static const _documentParameters = {
-    'id',
-    'documentPath',
-    'collectionPath',
-    'collectionRef',
-    'snapshot',
-    'values',
-  };
-
   final List<String> values;
+
+  /// The parameters whose values can be different from those which were given to
+  /// the constructor of the original.
+  final Set<String> unknownParameters;
 
   /// Why the constructor can't be used. It is null if it can be used.
   final String? problem;
