@@ -1,4 +1,7 @@
 // GENERATED CODE - DO NOT MODIFY BY HAND
+// dart format width=80
+
+// ignore_for_file: type=lint
 
 part of 'model_sample.dart';
 
@@ -7,14 +10,7 @@ part of 'model_sample.dart';
 // **************************************************************************
 
 /// Field value key
-enum ModelSampleKey {
-  name,
-  strList,
-  strMap,
-  listStrMap,
-
-  file,
-}
+enum ModelSampleKey { name, strList, strMap, listStrMap, file }
 
 extension ModelSampleKeyExtension on ModelSampleKey {
   String get value {
@@ -29,8 +25,6 @@ extension ModelSampleKeyExtension on ModelSampleKey {
         return 'listStrMap';
       case ModelSampleKey.file:
         return 'file';
-      default:
-        throw Exception('Invalid data key.');
     }
   }
 }
@@ -53,8 +47,9 @@ void _$fromData(ModelSample doc, Map<String, dynamic> data) {
   doc.name = Helper.valueFromKey<String?>(data, 'name', defaultValue: null);
   doc.strList = Helper.valueListFromKey<String>(data, 'strList');
   doc.strMap = Helper.valueMapFromKey<String, String>(data, 'strMap');
-  doc.listStrMap =
-      Helper.valueMapListFromKey<String, String>(data, 'listStrMap');
-
+  doc.listStrMap = Helper.valueMapListFromKey<String, String>(
+    data,
+    'listStrMap',
+  );
   doc.file = Helper.storageFile(data, 'file');
 }

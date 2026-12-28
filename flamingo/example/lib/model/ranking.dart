@@ -7,15 +7,11 @@ part 'ranking.flamingo.dart';
 
 class Ranking extends Document<Ranking> {
   Ranking({
-    String? id,
-    DocumentSnapshot<Map<String, dynamic>>? snapshot,
-    Map<String, dynamic>? values,
-    CollectionReference<Map<String, dynamic>>? collectionRef,
-  }) : super(
-            id: id,
-            snapshot: snapshot,
-            values: values,
-            collectionRef: collectionRef) {
+    super.id,
+    super.snapshot,
+    super.values,
+    super.collectionRef,
+  }) {
     count = Collection(this, RankingKey.count.value);
   }
 

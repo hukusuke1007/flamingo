@@ -1,4 +1,7 @@
 // GENERATED CODE - DO NOT MODIFY BY HAND
+// dart format width=80
+
+// ignore_for_file: type=lint
 
 part of 'ranking.dart';
 
@@ -7,11 +10,7 @@ part of 'ranking.dart';
 // **************************************************************************
 
 /// Field value key
-enum RankingKey {
-  title,
-
-  count,
-}
+enum RankingKey { title, count }
 
 extension RankingKeyExtension on RankingKey {
   String get value {
@@ -20,8 +19,6 @@ extension RankingKeyExtension on RankingKey {
         return 'title';
       case RankingKey.count:
         return 'count';
-      default:
-        throw Exception('Invalid data key.');
     }
   }
 }

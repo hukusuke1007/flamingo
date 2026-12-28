@@ -1,4 +1,7 @@
 // GENERATED CODE - DO NOT MODIFY BY HAND
+// dart format width=80
+
+// ignore_for_file: type=lint
 
 part of 'map_sample.dart';
 
@@ -7,13 +10,7 @@ part of 'map_sample.dart';
 // **************************************************************************
 
 /// Field value key
-enum MapSampleKey {
-  strMap,
-  intMap,
-  doubleMap,
-  boolMap,
-  listStrMap,
-}
+enum MapSampleKey { strMap, intMap, doubleMap, boolMap, listStrMap }
 
 extension MapSampleKeyExtension on MapSampleKey {
   String get value {
@@ -28,8 +25,6 @@ extension MapSampleKeyExtension on MapSampleKey {
         return 'boolMap';
       case MapSampleKey.listStrMap:
         return 'listStrMap';
-      default:
-        throw Exception('Invalid data key.');
     }
   }
 }
@@ -52,6 +47,8 @@ void _$fromData(MapSample doc, Map<String, dynamic> data) {
   doc.intMap = Helper.valueMapFromKey<String, int>(data, 'intMap');
   doc.doubleMap = Helper.valueMapFromKey<String, double>(data, 'doubleMap');
   doc.boolMap = Helper.valueMapFromKey<String, bool>(data, 'boolMap');
-  doc.listStrMap =
-      Helper.valueMapListFromKey<String, String>(data, 'listStrMap');
+  doc.listStrMap = Helper.valueMapListFromKey<String, String>(
+    data,
+    'listStrMap',
+  );
 }

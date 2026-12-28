@@ -5,8 +5,8 @@ part 'score.flamingo.dart';
 
 class Score extends Document<Score> {
   Score({
-    String? id,
-  }) : super(id: id) {
+    super.id,
+  }) {
     counter = Counter(this, ScoreKey.counter.value, numShards);
   }
 

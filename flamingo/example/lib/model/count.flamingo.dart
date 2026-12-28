@@ -1,4 +1,7 @@
 // GENERATED CODE - DO NOT MODIFY BY HAND
+// dart format width=80
+
+// ignore_for_file: type=lint
 
 part of 'count.dart';
 
@@ -7,10 +10,7 @@ part of 'count.dart';
 // **************************************************************************
 
 /// Field value key
-enum CountKey {
-  userId,
-  count,
-}
+enum CountKey { userId, count }
 
 extension CountKeyExtension on CountKey {
   String get value {
@@ -19,8 +19,6 @@ extension CountKeyExtension on CountKey {
         return 'userId';
       case CountKey.count:
         return 'count';
-      default:
-        throw Exception('Invalid data key.');
     }
   }
 }

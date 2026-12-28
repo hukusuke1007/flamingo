@@ -7,20 +7,13 @@ part 'shop.flamingo.dart';
 
 class Shop extends Document<Shop> {
   Shop({
-    String? id,
-    String? documentPath,
-    String? collectionPath,
-    DocumentSnapshot<Map<String, dynamic>>? snapshot,
-    Map<String, dynamic>? values,
-    CollectionReference<Map<String, dynamic>>? collectionRef,
-  }) : super(
-          id: id,
-          documentPath: documentPath,
-          collectionPath: collectionPath,
-          snapshot: snapshot,
-          values: values,
-          collectionRef: collectionRef,
-        );
+    super.id,
+    super.documentPath,
+    super.collectionPath,
+    super.snapshot,
+    super.values,
+    super.collectionRef,
+  });
 
   @Field()
   String? name;

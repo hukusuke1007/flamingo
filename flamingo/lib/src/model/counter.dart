@@ -5,8 +5,8 @@ import 'document.dart';
 
 class Counter {
   Counter(Document<DocumentType> parent, this.collectionName, this.numShards)
-      : parentRef = parent.reference,
-        path = parent.reference.path;
+    : parentRef = parent.reference,
+      path = parent.reference.path;
 
   final int numShards;
 

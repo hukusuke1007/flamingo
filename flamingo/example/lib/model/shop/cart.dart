@@ -7,8 +7,8 @@ class Cart extends Model {
   Cart({
     this.ref,
     this.collectionRef,
-    Map<String, dynamic>? values,
-  }) : super(values: values);
+    super.values,
+  });
 
   @Field()
   String? ref;

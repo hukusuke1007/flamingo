@@ -1,4 +1,7 @@
 // GENERATED CODE - DO NOT MODIFY BY HAND
+// dart format width=80
+
+// ignore_for_file: type=lint
 
 part of 'list_sample.dart';
 
@@ -7,15 +10,7 @@ part of 'list_sample.dart';
 // **************************************************************************
 
 /// Field value key
-enum ListSampleKey {
-  strList,
-  intList,
-  doubleList,
-  boolList,
-
-  filesA,
-  filesB,
-}
+enum ListSampleKey { strList, intList, doubleList, boolList, filesA, filesB }
 
 extension ListSampleKeyExtension on ListSampleKey {
   String get value {
@@ -32,8 +27,6 @@ extension ListSampleKeyExtension on ListSampleKey {
         return 'filesA';
       case ListSampleKey.filesB:
         return 'filesB';
-      default:
-        throw Exception('Invalid data key.');
     }
   }
 }
@@ -58,7 +51,6 @@ void _$fromData(ListSample doc, Map<String, dynamic> data) {
   doc.intList = Helper.valueListFromKey<int>(data, 'intList');
   doc.doubleList = Helper.valueListFromKey<double>(data, 'doubleList');
   doc.boolList = Helper.valueListFromKey<bool>(data, 'boolList');
-
   doc.filesA = Helper.storageFiles(data, 'filesA');
   doc.filesB = Helper.storageFiles(data, 'filesB');
 }

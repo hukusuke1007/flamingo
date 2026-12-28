@@ -96,8 +96,10 @@ class Storage implements StorageRepository {
     final refFilename = filename ?? Storage.fileName();
     final path = '$folderPath/$refFilename';
     final ref = storage.ref().child(path);
-    final settableMetadata =
-        SettableMetadata(contentType: mimeType, customMetadata: metadata);
+    final settableMetadata = SettableMetadata(
+      contentType: mimeType,
+      customMetadata: metadata,
+    );
     final uploadTask = ref.putData(data.readAsBytesSync(), settableMetadata);
     if (_uploader != null) {
       uploadTask.snapshotEvents.listen(_uploader!.add);
@@ -126,8 +128,10 @@ class Storage implements StorageRepository {
     final refFilename = filename ?? Storage.fileName();
     final path = '$folderPath/$refFilename';
     final ref = storage.ref().child(path);
-    final settableMetadata =
-        SettableMetadata(contentType: mimeType, customMetadata: metadata);
+    final settableMetadata = SettableMetadata(
+      contentType: mimeType,
+      customMetadata: metadata,
+    );
     final uploadTask = ref.putBlob(data, settableMetadata);
     if (_uploader != null) {
       uploadTask.snapshotEvents.listen(_uploader!.add);
@@ -203,34 +207,24 @@ class Storage implements StorageRepository {
   }
 
   @override
-  Future<String> getDownloadUrl(StorageFile storageFile) async {
-    final ref = storage.ref().child(storageFile.path);
-    return ref.getDownloadURL();
-  }
+  Future<String> getDownloadUrl(StorageFile storageFile) =>
+      getDownloadUrlWithPath(storageFile.path);
 
   @override
-  Future<String> getDownloadUrlWithPath(String filePath) async {
-    final ref = storage.ref().child(filePath);
-    return ref.getDownloadURL();
-  }
+  Future<String> getDownloadUrlWithPath(String filePath) =>
+      storage.ref().child(filePath).getDownloadURL();
 
   @override
   Future<Uint8List?> getData(
     StorageFile storageFile, [
     int maxSize = 10485760,
-  ]) async {
-    final ref = storage.ref().child(storageFile.path);
-    return ref.getData(maxSize);
-  }
+  ]) => getDataWithPath(storageFile.path, maxSize);
 
   @override
   Future<Uint8List?> getDataWithPath(
     String filePath, [
     int maxSize = 10485760,
-  ]) async {
-    final ref = storage.ref().child(filePath);
-    return ref.getData(maxSize);
-  }
+  ]) => storage.ref().child(filePath).getData(maxSize);
 
   @override
   Future<void> delete(StorageFile storageFile) async {

@@ -6,8 +6,8 @@ part 'medal.flamingo.dart';
 class Medal extends Model {
   Medal({
     this.name,
-    Map<String, dynamic>? values,
-  }) : super(values: values);
+    super.values,
+  });
 
   @Field()
   String? name;

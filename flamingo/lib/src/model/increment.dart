@@ -5,37 +5,53 @@ class Increment<T extends num> {
     this.value,
     this.incrementValue,
   });
+
+  /// The value which was loaded from Firestore.
   final T? value;
 
+  /// The value to be added to [value] by the next save or update.
   T? incrementValue;
+
+  /// Set true to reset the value to 0 by the next save or update.
   bool isClearValue = false;
+
+  /// The value which is expected after the next save or update.
+  ///
+  /// Unlike [onRefresh], this does not change [incrementValue] and
+  /// [isClearValue], so it can be used before the commit. If other clients
+  /// update the same field, the actual value is different.
+  T? get promisedValue {
+    if (isClearValue) {
+      return _toT(0);
+    }
+    if (incrementValue == null) {
+      return value;
+    }
+    return _toT((value ?? 0) + incrementValue!);
+  }
 
   Map<String, dynamic> toData(
     num value, {
     required String fieldName,
     bool? isClear,
-  }) =>
-      <String, dynamic>{
-        fieldName: isClear != true ? FieldValue.increment(value) : value,
-      };
+  }) => <String, dynamic>{
+    fieldName: isClear != true ? FieldValue.increment(value) : value,
+  };
 
+  /// Returns the entity after the commit, and clears [incrementValue] and
+  /// [isClearValue].
+  ///
+  /// Call this only in `onCompleted` of the document. If this is called before
+  /// the commit, the increment is lost. Use [promisedValue] to get the value
+  /// before the commit.
   Increment<T> onRefresh() {
-    Increment<T> result;
-    if (isClearValue) {
-      final value = T.toString() == 'double' ? 0.0 : 0;
-      result = Increment<T>(value: value as T);
-    } else {
-      if (incrementValue != null) {
-        final value0 =
-            value != null ? value! + incrementValue! : incrementValue;
-        result = Increment<T>(value: value0! as T);
-      } else {
-        result = Increment<T>(value: value);
-      }
-    }
+    final result = Increment<T>(value: promisedValue);
     _clear();
     return result;
   }
+
+  T _toT(num value) =>
+      (this is Increment<double> ? value.toDouble() : value) as T;
 
   void _clear() {
     incrementValue = null;

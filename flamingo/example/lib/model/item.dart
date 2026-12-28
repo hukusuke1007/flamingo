@@ -5,11 +5,11 @@ part 'item.flamingo.dart';
 
 class Item extends Document<Item> {
   Item({
-    String? id,
-    DocumentSnapshot<Map<String, dynamic>>? snapshot,
-    Map<String, dynamic>? values,
-    CollectionReference<Map<String, dynamic>>? collectionRef,
-  }) : super(id: id, snapshot: snapshot, values: values);
+    super.id,
+    super.snapshot,
+    super.values,
+    super.collectionRef,
+  });
 
   @Field()
   String? name;
@@ -29,8 +29,9 @@ class Item extends Document<Item> {
 
   void log() {
     print(
-        'Item $id ${reference.path} $name $createdFieldValueKey $updatedFieldValueKey '
-        '${createdAt?.toDate()} '
-        '${updatedAt?.toDate()}');
+      'Item $id ${reference.path} $name '
+      '$createdFieldValueKey $updatedFieldValueKey '
+      '${createdAt?.toDate()} ${updatedAt?.toDate()}',
+    );
   }
 }

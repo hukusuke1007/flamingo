@@ -1,4 +1,7 @@
 // GENERATED CODE - DO NOT MODIFY BY HAND
+// dart format width=80
+
+// ignore_for_file: type=lint
 
 part of 'medal.dart';
 
@@ -7,17 +10,13 @@ part of 'medal.dart';
 // **************************************************************************
 
 /// Field value key
-enum MedalKey {
-  name,
-}
+enum MedalKey { name }
 
 extension MedalKeyExtension on MedalKey {
   String get value {
     switch (this) {
       case MedalKey.name:
         return 'name';
-      default:
-        throw Exception('Invalid data key.');
     }
   }
 }

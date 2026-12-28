@@ -1,0 +1,10 @@
+rules_version = '2';
+
+// Only for the Firebase Local Emulator Suite. Do not deploy.
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /{allPaths=**} {
+      allow read, write: if true;
+    }
+  }
+}

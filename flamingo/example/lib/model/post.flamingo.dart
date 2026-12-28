@@ -1,4 +1,7 @@
 // GENERATED CODE - DO NOT MODIFY BY HAND
+// dart format width=80
+
+// ignore_for_file: type=lint
 
 part of 'post.dart';
 
@@ -7,10 +10,7 @@ part of 'post.dart';
 // **************************************************************************
 
 /// Field value key
-enum PostKey {
-  file,
-  files,
-}
+enum PostKey { file, files }
 
 extension PostKeyExtension on PostKey {
   String get value {
@@ -19,8 +19,6 @@ extension PostKeyExtension on PostKey {
         return 'file';
       case PostKey.files:
         return 'files';
-      default:
-        throw Exception('Invalid data key.');
     }
   }
 }

@@ -1,4 +1,7 @@
 // GENERATED CODE - DO NOT MODIFY BY HAND
+// dart format width=80
+
+// ignore_for_file: type=lint
 
 part of 'credit_card.dart';
 
@@ -7,10 +10,7 @@ part of 'credit_card.dart';
 // **************************************************************************
 
 /// Field value key
-enum CreditCardKey {
-  point,
-  score,
-}
+enum CreditCardKey { point, score }
 
 extension CreditCardKeyExtension on CreditCardKey {
   String get value {
@@ -19,8 +19,6 @@ extension CreditCardKeyExtension on CreditCardKey {
         return 'point';
       case CreditCardKey.score:
         return 'score';
-      default:
-        throw Exception('Invalid data key.');
     }
   }
 }

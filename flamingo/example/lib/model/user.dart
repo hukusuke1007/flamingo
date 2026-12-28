@@ -6,15 +6,11 @@ part 'user.flamingo.dart';
 
 class User extends Document<User> {
   User({
-    String? id,
-    DocumentSnapshot<Map<String, dynamic>>? snapshot,
-    Map<String, dynamic>? values,
-    CollectionReference<Map<String, dynamic>>? collectionRef,
-  }) : super(
-            id: id,
-            snapshot: snapshot,
-            values: values,
-            collectionRef: collectionRef) {
+    super.id,
+    super.snapshot,
+    super.values,
+    super.collectionRef,
+  }) {
     setting = Collection(this, UserKey.setting.value);
   }
 

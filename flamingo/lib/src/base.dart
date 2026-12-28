@@ -6,46 +6,42 @@ class Base {
 
   void writeIncrement(
     Map<String, dynamic> data,
-    Increment entity,
+    Increment? entity,
     String fieldName,
-  ) =>
-      Helper.writeIncrement(data, entity, fieldName);
+  ) => Helper.writeIncrement(data, entity, fieldName);
 
-  void writeModel(Map<String, dynamic> data, String key, Model model) =>
+  void writeModel(Map<String, dynamic> data, String key, Model? model) =>
       Helper.writeModel(data, key, model);
 
   void writeModelList(
     Map<String, dynamic> data,
     String key,
-    List<Model> models,
-  ) =>
-      Helper.writeModelList(data, key, models);
+    List<Model>? models,
+  ) => Helper.writeModelList(data, key, models);
 
   void writeNotNull(Map<String, dynamic> data, String key, dynamic value) =>
       Helper.writeNotNull(data, key, value);
 
-  void writeModelNotNull(Map<String, dynamic> data, String key, Model model) =>
+  void writeModelNotNull(Map<String, dynamic> data, String key, Model? model) =>
       Helper.writeModelNotNull(data, key, model);
 
   void writeModelListNotNull(
     Map<String, dynamic> data,
     String key,
-    List<Model> models,
-  ) =>
-      Helper.writeModelListNotNull(data, key, models);
+    List<Model>? models,
+  ) => Helper.writeModelListNotNull(data, key, models);
 
   void writeStorage(
     Map<String, dynamic> data,
     String key,
-    StorageFile storageFile, {
+    StorageFile? storageFile, {
     bool isSetNull = true,
-  }) =>
-      Helper.writeStorage(data, key, storageFile, isSetNull: isSetNull);
+  }) => Helper.writeStorage(data, key, storageFile, isSetNull: isSetNull);
 
   void writeStorageNotNull(
     Map<String, dynamic> data,
     String key,
-    StorageFile storageFile, {
+    StorageFile? storageFile, {
     bool isSetNull = false,
   }) =>
       Helper.writeStorageNotNull(data, key, storageFile, isSetNull: isSetNull);
@@ -53,23 +49,21 @@ class Base {
   void writeStorageList(
     Map<String, dynamic> data,
     String key,
-    List<StorageFile> storageFiles, {
+    List<StorageFile>? storageFiles, {
     bool isSetNull = true,
-  }) =>
-      Helper.writeStorageList(data, key, storageFiles, isSetNull: isSetNull);
+  }) => Helper.writeStorageList(data, key, storageFiles, isSetNull: isSetNull);
 
   void writeStorageListNotNull(
     Map<String, dynamic> data,
     String key,
-    List<StorageFile> storageFiles, {
+    List<StorageFile>? storageFiles, {
     bool isSetNull = true,
-  }) =>
-      Helper.writeStorageListNotNull(
-        data,
-        key,
-        storageFiles,
-        isSetNull: isSetNull,
-      );
+  }) => Helper.writeStorageListNotNull(
+    data,
+    key,
+    storageFiles,
+    isSetNull: isSetNull,
+  );
 
   StorageFile? storageFile(Map<String, dynamic> data, String folderName) =>
       Helper.storageFile(data, folderName);
@@ -77,15 +71,13 @@ class Base {
   List<StorageFile>? storageFiles(
     Map<String, dynamic> data,
     String folderName,
-  ) =>
-      Helper.storageFiles(data, folderName);
+  ) => Helper.storageFiles(data, folderName);
 
   U valueFromKey<U>(
     Map<String, dynamic> data,
     String key, {
     required U defaultValue,
-  }) =>
-      Helper.valueFromKey<U>(data, key, defaultValue: defaultValue);
+  }) => Helper.valueFromKey<U>(data, key, defaultValue: defaultValue);
 
   Map<U, V>? valueMapFromKey<U, V>(Map<String, dynamic> data, String key) =>
       Helper.valueMapFromKey<U, V>(data, key);
@@ -96,14 +88,12 @@ class Base {
   List<Map<U, V>>? valueMapListFromKey<U, V>(
     Map<String, dynamic> data,
     String key,
-  ) =>
-      Helper.valueMapListFromKey<U, V>(data, key);
+  ) => Helper.valueMapListFromKey<U, V>(data, key);
 
   Increment<U> valueFromIncrement<U extends num>(
     Map<String, dynamic> data,
     String key,
-  ) =>
-      Helper.valueFromIncrement<U>(data, key);
+  ) => Helper.valueFromIncrement<U>(data, key);
 
   bool isVal(Map<String, dynamic> data, String key) => Helper.isVal(data, key);
 

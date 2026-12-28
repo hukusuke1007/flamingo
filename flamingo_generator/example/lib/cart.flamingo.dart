@@ -1,4 +1,7 @@
 // GENERATED CODE - DO NOT MODIFY BY HAND
+// dart format width=80
+
+// ignore_for_file: type=lint
 
 part of 'cart.dart';
 
@@ -7,12 +10,7 @@ part of 'cart.dart';
 // **************************************************************************
 
 /// Field value key
-enum CartKey {
-  itemA,
-  itemB,
-  itemC,
-  itemAt,
-}
+enum CartKey { itemA, itemB, itemC, itemAt, isItem }
 
 extension CartKeyExtension on CartKey {
   String get value {
@@ -25,8 +23,8 @@ extension CartKeyExtension on CartKey {
         return 'itemC';
       case CartKey.itemAt:
         return 'itemAt';
-      default:
-        throw Exception('Invalid data key.');
+      case CartKey.isItem:
+        return 'isItem';
     }
   }
 }
@@ -38,6 +36,7 @@ Map<String, dynamic> _$toData(Cart doc) {
   Helper.writeNotNull(data, 'itemB', doc.itemB);
   Helper.writeNotNull(data, 'itemC', doc.itemC);
   Helper.writeNotNull(data, 'itemAt', doc.itemAt);
+  Helper.writeNotNull(data, 'isItem', doc.isItem);
 
   return data;
 }
@@ -50,7 +49,12 @@ void _$fromData(Cart doc, Map<String, dynamic> data) {
   if (data['itemAt'] is Map) {
     doc.itemAt = Helper.timestampFromMap(data, 'itemAt');
   } else {
-    doc.itemAt =
-        Helper.valueFromKey<Timestamp?>(data, 'itemAt', defaultValue: null);
+    doc.itemAt = Helper.valueFromKey<Timestamp?>(
+      data,
+      'itemAt',
+      defaultValue: null,
+    );
   }
+
+  doc.isItem = Helper.valueFromKey<bool>(data, 'isItem', defaultValue: true);
 }

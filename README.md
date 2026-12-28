@@ -85,13 +85,16 @@ Annotation list.
 Execute build runner to generate data mapping JSON.
 
 ```
-flutter pub run build_runner build
+dart run build_runner build
 ```
 
 It will be generated the following code.
 
 ```dart
 // GENERATED CODE - DO NOT MODIFY BY HAND
+// dart format width=80
+
+// ignore_for_file: type=lint
 
 part of 'user.dart';
 
@@ -100,17 +103,13 @@ part of 'user.dart';
 // **************************************************************************
 
 /// Field value key
-enum UserKey {
-  name,
-}
+enum UserKey { name }
 
 extension UserKeyExtension on UserKey {
   String get value {
     switch (this) {
       case UserKey.name:
         return 'name';
-      default:
-        throw Exception('Invalid data key.');
     }
   }
 }
@@ -125,9 +124,20 @@ Map<String, dynamic> _$toData(User doc) {
 
 /// For load data
 void _$fromData(User doc, Map<String, dynamic> data) {
-  doc.name = Helper.valueFromKey<String>(data, 'name');
+  doc.name = Helper.valueFromKey<String?>(data, 'name', defaultValue: null);
 }
+```
 
+#### Fields which cannot be null
+
+If the type of a field is non-nullable, the initial value is used when the value does not exist in Firestore.
+
+```dart
+@Field()
+bool isEnabled = false;
+
+@Field()
+List<String> tags = [];
 ```
 
 #### [Option] build.yaml
@@ -184,6 +194,8 @@ final batch = Batch()
   ..delete(user);
 await batch.commit();
 ```
+
+`createdAt` and `updatedAt` are set automatically. When a document which already has `createdAt` is saved again, `createdAt` is kept and only `updatedAt` is changed.
 
 If save a document, please check firestore console.
 
@@ -348,7 +360,7 @@ final listA = snapshot.docs.map((item) => User(snapshot: item)).toList()
   });
 
 // from values.
-final listB = snapshot.docs.map((item) => User(id: item.documentID, values: item.data)).toList()
+final listB = snapshot.docs.map((item) => User(id: item.id, values: item.data())).toList()
   ..forEach((user) {
     print(user.id); // user model.
   });
@@ -388,15 +400,15 @@ Listen snapshot of collection documents. And can be used also CollectionPagingLi
 final path = Document.path<User>();
 final query = firestoreInstance.collection(path).limit(20);
 final dispose = query.snapshots().listen((querySnapshot) {
-  for (var change in querySnapshot.documentChanges) {
+  for (var change in querySnapshot.docChanges) {
     if (change.type == DocumentChangeType.added ) {
-      print('added ${change.document.documentID}');
+      print('added ${change.doc.id}');
     }
     if (change.type == DocumentChangeType.modified) {
-      print('modified ${change.document.documentID}');
+      print('modified ${change.doc.id}');
     }
     if (change.type == DocumentChangeType.removed) {
-      print('removed ${change.document.documentID}');
+      print('removed ${change.doc.id}');
     }
   }
   final _ = querySnapshot.docs.map((item) => User(snapshot: item)).toList()
@@ -814,6 +826,14 @@ final _card = await documentAccessor.load<CreditCard>(card);
 print('point ${_card.point.value}, score: ${_card.score.value}'); // point 0, score 0.0
 ```
 
+To get the value after the save before calling it, use `promisedValue`. `onRefresh()` clears `incrementValue`, so call it only in `onCompleted`.
+
+```dart
+card.point.incrementValue = 1;
+print(card.point.promisedValue); // card.point.value + 1
+await documentAccessor.update(card);
+```
+
 Or can be use with increment method of DocumentAccessor.
 
 ```dart
@@ -1036,19 +1056,19 @@ final sample1 = ListSample()
   ..boolList = [true, false, true,]
   ..filesA = [
     StorageFile(
-        name: 'name1', url: 'https://sample1.jpg', mimeType: mimeTypePng),
+        name: 'name1', path: 'path/name1', url: 'https://sample1.jpg', mimeType: mimeTypePng),
     StorageFile(
-        name: 'name2', url: 'https://sample2.jpg', mimeType: mimeTypePng),
+        name: 'name2', path: 'path/name2', url: 'https://sample2.jpg', mimeType: mimeTypePng),
     StorageFile(
-        name: 'name3', url: 'https://sample3.jpg', mimeType: mimeTypePng),
+        name: 'name3', path: 'path/name3', url: 'https://sample3.jpg', mimeType: mimeTypePng),
   ]
   ..filesB = [
     StorageFile(
-        name: 'name1', url: 'https://sample1.jpg', mimeType: mimeTypePng),
+        name: 'name1', path: 'path/name1', url: 'https://sample1.jpg', mimeType: mimeTypePng),
     StorageFile(
-        name: 'name2', url: 'https://sample2.jpg', mimeType: mimeTypePng),
+        name: 'name2', path: 'path/name2', url: 'https://sample2.jpg', mimeType: mimeTypePng),
     StorageFile(
-        name: 'name3', url: 'https://sample3.jpg', mimeType: mimeTypePng),
+        name: 'name3', path: 'path/name3', url: 'https://sample3.jpg', mimeType: mimeTypePng),
   ];
 await documentAccessor.save(sample1);
 
@@ -1056,46 +1076,43 @@ await documentAccessor.save(sample1);
 final _sample1 = await documentAccessor.load<ListSample>(ListSample(id: sample1.id));
 ```
 
-## [WIP] Unit Test
+## Test
 
-<b>※Under construction</b>
+Use [Firebase Local Emulator Suite](https://firebase.google.com/docs/emulator-suite) and [integration_test](https://docs.flutter.dev/testing/integration-tests).
 
-Install packages for unit test.
+Call `configureEmulator` after `initializeApp` and before using Firestore. cloud_firestore ignores the settings after it is used.
 
-- [test](https://pub.dev/packages/test)
-- [cloud_firestore_mocks](https://pub.dev/packages/cloud_firestore_mocks)
-- [firebase_storage_mocks](https://pub.dev/packages/firebase_storage_mocks)
-
-```
-dev_dependencies:
-  ...
-
-  test: ^1.14.4
-  cloud_firestore_mocks:
-  firebase_storage_mocks:
-```
-
-Set Firestore and Cloud Storage mock instance.
+The Storage emulator uses HTTP, so set `android:usesCleartextTraffic="true"` in [AndroidManifest.xml for debug](https://github.com/hukusuke1007/flamingo/blob/master/flamingo/example/android/app/src/debug/AndroidManifest.xml) on Android.
 
 ```dart
-import 'package:cloud_firestore_mocks/cloud_firestore_mocks.dart';
-import 'package:firebase_storage_mocks/firebase_storage_mocks.dart';
 import 'package:flamingo/flamingo.dart';
-import 'package:test/test.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:integration_test/integration_test.dart';
 
-void main() async {
-  final firestore = MockFirestoreInstance();
-  final storage = MockFirebaseStorage();
-  await Flamingo.initializeApp(
-      firestore: firestore,
-      storage: storage,
-      root: firestore.document('test/v1'));
-  ...
+void main() {
+  IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+
+  setUpAll(() async {
+    await Flamingo.initializeApp();
+    await Flamingo.configureEmulator(firestorePort: 8080, storagePort: 9199);
+  });
+
+  test('Save and load', () async {
+    final documentAccessor = DocumentAccessor();
+    final user = User()..name = 'hoge';
+    await documentAccessor.save(user);
+
+    final loaded = await documentAccessor.load<User>(User(id: user.id));
+    expect(loaded?.name, 'hoge');
+  });
 }
 ```
 
-[sample code](https://github.com/hukusuke1007/flamingo/blob/master/flamingo/example/test/example_test.dart)
+```
+firebase emulators:exec "flutter test integration_test -d <device id>"
+```
 
+[sample code](https://github.com/hukusuke1007/flamingo/blob/master/flamingo/example/integration_test)
 
 ## Reference
 - [Firebase for Flutter](https://firebase.google.com/docs/flutter/setup)

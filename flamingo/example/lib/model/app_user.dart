@@ -4,6 +4,14 @@ import 'package:flamingo_annotation/flamingo_annotation.dart';
 part 'app_user.flamingo.dart';
 
 class AppUser extends Document<AppUser> {
+  AppUser({
+    super.id,
+    super.snapshot,
+    super.values,
+  }) : super(
+         collectionRef: Flamingo.instance.rootReference.collection('app_users'),
+       );
+
   @Field()
   String? name;
   @Field()
@@ -21,21 +29,6 @@ class AppUser extends Document<AppUser> {
 
   @Field()
   Increment<int> newMessagesCount = Increment<int>();
-  // @SubCollection()
-  // Collection<Token> tokens;
-  AppUser({
-    String? id,
-    DocumentSnapshot<Map<String, dynamic>>? snapshot,
-    Map<String, dynamic>? values,
-    CollectionReference<Map<String, dynamic>>? collectionRef,
-  }) : super(
-            id: id,
-            snapshot: snapshot,
-            values: values,
-            collectionRef:
-                Flamingo.instance.rootReference.collection('app_users')) {
-    // tokens = Collection(this, AppUserKey.tokens.value);
-  }
 
   @override
   Map<String, dynamic> toData() => _$toData(this);

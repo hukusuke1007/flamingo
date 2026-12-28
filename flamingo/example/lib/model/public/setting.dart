@@ -5,15 +5,11 @@ part 'setting.flamingo.dart';
 
 class Setting extends Document<Setting> {
   Setting({
-    String? id,
-    DocumentSnapshot<Map<String, dynamic>>? snapshot,
-    Map<String, dynamic>? values,
-    CollectionReference<Map<String, dynamic>>? collectionRef,
-  }) : super(
-            id: id,
-            snapshot: snapshot,
-            values: values,
-            collectionRef: collectionRef);
+    super.id,
+    super.snapshot,
+    super.values,
+    super.collectionRef,
+  });
 
   @Field()
   bool? isEnable;

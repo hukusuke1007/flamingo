@@ -27,11 +27,14 @@ class Helper {
 
   static void writeIncrement(
     Map<String, dynamic> data,
-    Increment entity,
+    Increment? entity,
     String fieldName,
   ) {
+    if (entity == null) {
+      return;
+    }
     if (entity.isClearValue) {
-      data[fieldName] = entity.value.runtimeType == double ? 0.0 : 0;
+      data[fieldName] = entity is Increment<double> ? 0.0 : 0;
     } else {
       if (entity.incrementValue != null) {
         data[fieldName] = FieldValue.increment(entity.incrementValue!);
@@ -39,14 +42,14 @@ class Helper {
     }
   }
 
-  static void writeModel(Map<String, dynamic> data, String key, Model model) {
-    data[key] = model.toData();
+  static void writeModel(Map<String, dynamic> data, String key, Model? model) {
+    data[key] = model?.toData();
   }
 
   static void writeModelList(
     Map<String, dynamic> data,
     String key,
-    List<Model> models,
+    List<Model>? models,
   ) {
     _writeModelList(data, key, models);
   }
@@ -84,9 +87,9 @@ class Helper {
   static void _writeModelList(
     Map<String, dynamic> data,
     String key,
-    List<Model> models,
+    List<Model>? models,
   ) {
-    data[key] = models.map((d) => d.toData()).toList();
+    data[key] = models?.map((d) => d.toData()).toList();
   }
 
   static void writeStorage(
@@ -94,56 +97,52 @@ class Helper {
     String key,
     StorageFile? storageFile, {
     bool isSetNull = true,
-  }) =>
-      _writeStorage(
-        data,
-        key,
-        storageFile,
-        isNullIgnore: false,
-        isSetNull: isSetNull,
-      );
+  }) => _writeStorage(
+    data,
+    key,
+    storageFile,
+    isNullIgnore: false,
+    isSetNull: isSetNull,
+  );
 
   static void writeStorageNotNull(
     Map<String, dynamic> data,
     String key,
     StorageFile? storageFile, {
     bool isSetNull = false,
-  }) =>
-      _writeStorage(
-        data,
-        key,
-        storageFile,
-        isNullIgnore: true,
-        isSetNull: isSetNull,
-      );
+  }) => _writeStorage(
+    data,
+    key,
+    storageFile,
+    isNullIgnore: true,
+    isSetNull: isSetNull,
+  );
 
   static void writeStorageList(
     Map<String, dynamic> data,
     String key,
     List<StorageFile>? storageFiles, {
     bool isSetNull = true,
-  }) =>
-      _writeStorageList(
-        data,
-        key,
-        storageFiles,
-        isNullIgnore: false,
-        isSetNull: isSetNull,
-      );
+  }) => _writeStorageList(
+    data,
+    key,
+    storageFiles,
+    isNullIgnore: false,
+    isSetNull: isSetNull,
+  );
 
   static void writeStorageListNotNull(
     Map<String, dynamic> data,
     String key,
     List<StorageFile>? storageFiles, {
     bool isSetNull = true,
-  }) =>
-      _writeStorageList(
-        data,
-        key,
-        storageFiles,
-        isNullIgnore: true,
-        isSetNull: isSetNull,
-      );
+  }) => _writeStorageList(
+    data,
+    key,
+    storageFiles,
+    isNullIgnore: true,
+    isSetNull: isSetNull,
+  );
 
   static void _writeStorage(
     Map<String, dynamic> data,
@@ -156,13 +155,15 @@ class Helper {
       if (!storageFile.isDeleted) {
         data[key] = storageFile.toJson();
       } else {
-        data[key] =
-            (isSetNull != null && isSetNull) ? null : FieldValue.delete();
+        data[key] = (isSetNull != null && isSetNull)
+            ? null
+            : FieldValue.delete();
       }
     } else {
       if (isNullIgnore != null && !isNullIgnore) {
-        data[key] =
-            (isSetNull != null && isSetNull) ? null : FieldValue.delete();
+        data[key] = (isSetNull != null && isSetNull)
+            ? null
+            : FieldValue.delete();
       }
     }
   }
@@ -177,7 +178,7 @@ class Helper {
     if (storageFiles != null) {
       if (storageFiles.isNotEmpty) {
         data[key] = storageFiles
-            .where((d) => d.isDeleted != true)
+            .where((d) => !d.isDeleted)
             .map((d) => d.toJson())
             .toList();
       } else {
@@ -185,8 +186,9 @@ class Helper {
       }
     } else {
       if (isNullIgnore != null && !isNullIgnore) {
-        data[key] =
-            (isSetNull != null && isSetNull) ? null : FieldValue.delete();
+        data[key] = (isSetNull != null && isSetNull)
+            ? null
+            : FieldValue.delete();
       }
     }
   }
@@ -221,49 +223,50 @@ class Helper {
     required U defaultValue,
   }) {
     final dynamic value = data[key];
-    if (U.toString() == 'int') {
-      if (value is double) {
-        return value.toInt() as U;
-      }
-    } else if (U.toString() == 'double') {
-      if (value is int) {
-        return value.toDouble() as U;
-      }
-    }
     if (value == null) {
       return defaultValue;
     }
-    return value as U;
+    return _convertNumber<U>(value) as U;
+  }
+
+  /// Converts between int and double if [U] is one of them or its nullable.
+  static dynamic _convertNumber<U>(dynamic value) {
+    if (value is double && <U>[] is List<int?>) {
+      return value.toInt();
+    }
+    if (value is int && <U>[] is List<double?>) {
+      return value.toDouble();
+    }
+    return value;
   }
 
   static Map<U, V>? valueMapFromKey<U, V>(
     Map<String, dynamic> data,
     String key,
-  ) =>
-      isVal(data, key) && data[key] != null
-          ? Map<U, V>.from(Helper.fromMap(data[key] as Map<String, dynamic>))
-          : null;
+  ) => isVal(data, key) && data[key] != null
+      ? Map<U, V>.from(Helper.fromMap(data[key] as Map<String, dynamic>))
+      : null;
 
   static List<U>? valueListFromKey<U>(Map<String, dynamic> data, String key) =>
       data[key] != null
-          ? (data[key] as List).map((dynamic e) => e as U).toList()
-          : null;
+      ? (data[key] as List)
+            .map((dynamic e) => _convertNumber<U>(e) as U)
+            .toList()
+      : null;
 
   static List<Map<U, V>>? valueMapListFromKey<U, V>(
     Map<String, dynamic> data,
     String key,
-  ) =>
-      isVal(data, key) && data[key] != null
-          ? (data[key] as List)
-              .map((dynamic d) => Map<U, V>.from(d as Map))
-              .toList()
-          : null;
+  ) => isVal(data, key) && data[key] != null
+      ? (data[key] as List)
+            .map((dynamic d) => Map<U, V>.from(d as Map))
+            .toList()
+      : null;
 
   static Increment<U> valueFromIncrement<U extends num>(
     Map<String, dynamic> data,
     String key,
-  ) =>
-      Increment(value: data[key] as U?);
+  ) => Increment(value: valueFromKey<U?>(data, key, defaultValue: null));
 
   static bool isVal(Map<String, dynamic> data, String key) =>
       data.containsKey(key);

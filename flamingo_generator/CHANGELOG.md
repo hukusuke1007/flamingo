@@ -1,3 +1,10 @@
+## 2.0.0
+Supported Dart 3.12 or later, analyzer 14, build 5 and source_gen 4. Please use flamingo 4.0.0.
+
+- Supported fields which cannot be null. The initial value is used when the value does not exist. [#34](https://github.com/hukusuke1007/flamingo/issues/34)
+- Fixed warnings about the part directive in files which do not use flamingo. [#38](https://github.com/hukusuke1007/flamingo/issues/38)
+- Fixed the enum without values, which could not be compiled, for the class without annotated fields.
+
 # 1.0.0
 Updated plugins.
 

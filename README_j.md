@@ -85,13 +85,16 @@ class User extends Document<User> {
 モデルクラスを実装後、ターミナルから次のコマンドを実行してコードを自動生成します。
 
 ```
-flutter pub run build_runner build
+dart run build_runner build
 ```
 
 自動生成されたコードは *.flamingo.dart のファイル名で作成されます。
 
 ```dart
 // GENERATED CODE - DO NOT MODIFY BY HAND
+// dart format width=80
+
+// ignore_for_file: type=lint
 
 part of 'user.dart';
 
@@ -100,17 +103,13 @@ part of 'user.dart';
 // **************************************************************************
 
 /// Field value key
-enum UserKey {
-  name,
-}
+enum UserKey { name }
 
 extension UserKeyExtension on UserKey {
   String get value {
     switch (this) {
       case UserKey.name:
         return 'name';
-      default:
-        throw Exception('Invalid data key.');
     }
   }
 }
@@ -125,9 +124,20 @@ Map<String, dynamic> _$toData(User doc) {
 
 /// For load data
 void _$fromData(User doc, Map<String, dynamic> data) {
-  doc.name = Helper.valueFromKey<String>(data, 'name');
+  doc.name = Helper.valueFromKey<String?>(data, 'name', defaultValue: null);
 }
+```
 
+#### nullを許可しないフィールド
+
+nullを許可しない型のフィールドには初期値を設定します。Firestoreに値が存在しない場合は初期値になります。
+
+```dart
+@Field()
+bool isEnabled = false;
+
+@Field()
+List<String> tags = [];
 ```
 
 #### [Option] build.yaml
@@ -167,6 +177,8 @@ await documentAccessor.save(user);
 ```
 
 Userの id を指定しなかった場合は自動で生成されます。例では'EYkOA3gBsWGbuWxOmbf0'が生成。
+
+`createdAt` と `updatedAt` は自動で設定されます。すでに `createdAt` を持つドキュメントを再度保存した場合、`createdAt` は維持され `updatedAt` のみ更新されます。
 
 Firestoreへ次のように保存されます。
 
@@ -367,7 +379,7 @@ final listA = snapshot.docs.map((item) => User(snapshot: item)).toList()
   });
 
 // from values.
-final listB = snapshot.docs.map((item) => User(id: item.documentID, values: item.data)).toList()
+final listB = snapshot.docs.map((item) => User(id: item.id, values: item.data())).toList()
   ..forEach((user) {
     print(user.id); // user model.
   });
@@ -406,15 +418,15 @@ await disposer.cancel();
 final path = Document.path<User>();
 final query = firestoreInstance.collection(path).limit(20);
 final dispose = query.snapshots().listen((querySnapshot) {
-  for (var change in querySnapshot.documentChanges) {
+  for (var change in querySnapshot.docChanges) {
     if (change.type == DocumentChangeType.added ) {
-      print('added ${change.document.documentID}');
+      print('added ${change.doc.id}');
     }
     if (change.type == DocumentChangeType.modified) {
-      print('modified ${change.document.documentID}');
+      print('modified ${change.doc.id}');
     }
     if (change.type == DocumentChangeType.removed) {
-      print('removed ${change.document.documentID}');
+      print('removed ${change.doc.id}');
     }
   }
   final _ = querySnapshot.docs.map((item) => User(snapshot: item)).toList()
@@ -847,6 +859,14 @@ final _card = await documentAccessor.load<CreditCard>(card);
 print('point ${_card.point.value}, score: ${_card.score.value}'); // point 0, score 0.0
 ```
 
+保存後の値を保存前に知りたい場合は `promisedValue` を使います。`onRefresh()` は `incrementValue` をクリアするので、`onCompleted` 以外では呼ばないでください。
+
+```dart
+card.point.incrementValue = 1;
+print(card.point.promisedValue); // card.point.value + 1
+await documentAccessor.update(card);
+```
+
 また、DocumentAccessor のincrement関数を使えば、incrementデータのみの操作ができます。
 
 ```dart
@@ -1066,19 +1086,19 @@ final sample1 = ListSample()
   ..boolList = [true, false, true,]
   ..filesA = [
     StorageFile(
-        name: 'name1', url: 'https://sample1.jpg', mimeType: mimeTypePng),
+        name: 'name1', path: 'path/name1', url: 'https://sample1.jpg', mimeType: mimeTypePng),
     StorageFile(
-        name: 'name2', url: 'https://sample2.jpg', mimeType: mimeTypePng),
+        name: 'name2', path: 'path/name2', url: 'https://sample2.jpg', mimeType: mimeTypePng),
     StorageFile(
-        name: 'name3', url: 'https://sample3.jpg', mimeType: mimeTypePng),
+        name: 'name3', path: 'path/name3', url: 'https://sample3.jpg', mimeType: mimeTypePng),
   ]
   ..filesB = [
     StorageFile(
-        name: 'name1', url: 'https://sample1.jpg', mimeType: mimeTypePng),
+        name: 'name1', path: 'path/name1', url: 'https://sample1.jpg', mimeType: mimeTypePng),
     StorageFile(
-        name: 'name2', url: 'https://sample2.jpg', mimeType: mimeTypePng),
+        name: 'name2', path: 'path/name2', url: 'https://sample2.jpg', mimeType: mimeTypePng),
     StorageFile(
-        name: 'name3', url: 'https://sample3.jpg', mimeType: mimeTypePng),
+        name: 'name3', path: 'path/name3', url: 'https://sample3.jpg', mimeType: mimeTypePng),
   ];
 await documentAccessor.save(sample1);
 
@@ -1086,50 +1106,45 @@ await documentAccessor.save(sample1);
 final _sample1 = await documentAccessor.load<ListSample>(ListSample(id: sample1.id));
 ```
 
-## [WIP] ユニットテスト
+## テスト
 
-<b>※最新のバージョンでは動作しません。対応完了次第更新します。</b>
+[Firebase Local Emulator Suite](https://firebase.google.com/docs/emulator-suite) と [integration_test](https://docs.flutter.dev/testing/integration-tests) を使います。
 
-次のプラグインをインストールします。
+`configureEmulator` は `initializeApp` の後、Firestoreを使う前に呼び出してください。Firestoreを使った後の設定はcloud_firestoreに無視されます。
 
-- [test](https://pub.dev/packages/test)
-- [cloud_firestore_mocks](https://pub.dev/packages/cloud_firestore_mocks)
-- [firebase_storage_mocks](https://pub.dev/packages/firebase_storage_mocks)
-
-```
-dev_dependencies:
-  ...
-
-  test: ^1.14.4
-  cloud_firestore_mocks:
-  firebase_storage_mocks:
-```
-
-FirestoreとCloud StorageのMockインスタンスを設定します。
+StorageのエミュレータはHTTPで通信するため、Androidでは [debug用のAndroidManifest.xml](https://github.com/hukusuke1007/flamingo/blob/master/flamingo/example/android/app/src/debug/AndroidManifest.xml) に `android:usesCleartextTraffic="true"` を設定してください。
 
 ```dart
-import 'package:cloud_firestore_mocks/cloud_firestore_mocks.dart';
-import 'package:firebase_storage_mocks/firebase_storage_mocks.dart';
 import 'package:flamingo/flamingo.dart';
-import 'package:test/test.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:integration_test/integration_test.dart';
 
-void main() async {
-  final firestore = MockFirestoreInstance();
-  final storage = MockFirebaseStorage();
-  await Flamingo.initializeApp(
-      firestore: firestore,
-      storage: storage,
-      root: firestore.document('test/v1'));
-  ...
+void main() {
+  IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+
+  setUpAll(() async {
+    await Flamingo.initializeApp();
+    await Flamingo.configureEmulator(firestorePort: 8080, storagePort: 9199);
+  });
+
+  test('Save and load', () async {
+    final documentAccessor = DocumentAccessor();
+    final user = User()..name = 'hoge';
+    await documentAccessor.save(user);
+
+    final loaded = await documentAccessor.load<User>(User(id: user.id));
+    expect(loaded?.name, 'hoge');
+  });
 }
 ```
 
-Mockの設定が終わると後はテストコードを書くだけです。
+```
+firebase emulators:exec "flutter test integration_test -d <device id>"
+```
 
 サンプルコードはこちらです。
 
-[sample code](https://github.com/hukusuke1007/flamingo/blob/master/flamingo/example/test/example_test.dart)
-
+[sample code](https://github.com/hukusuke1007/flamingo/blob/master/flamingo/example/integration_test)
 
 ## Reference
 - [Firebase for Flutter](https://firebase.google.com/docs/flutter/setup)

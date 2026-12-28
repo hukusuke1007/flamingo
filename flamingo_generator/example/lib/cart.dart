@@ -4,9 +4,7 @@ import 'package:flamingo_annotation/flamingo_annotation.dart';
 part 'cart.flamingo.dart';
 
 class Cart extends Model {
-  Cart({
-    Map<String, dynamic>? values,
-  }) : super(values: values);
+  Cart({super.values});
 
   @Field()
   String? itemA;
@@ -20,8 +18,9 @@ class Cart extends Model {
   @Field()
   Timestamp? itemAt;
 
-  // @Field()
-  // bool isItem = true;
+  /// The initial value is used when the value does not exist in Firestore.
+  @Field()
+  bool isItem = true;
 
   @override
   Map<String, dynamic> toData() => _$toData(this);

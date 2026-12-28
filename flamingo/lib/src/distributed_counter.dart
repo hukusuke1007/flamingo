@@ -10,16 +10,16 @@ abstract class DistributedCounterRepository {
 
 class DistributedCounter implements DistributedCounterRepository {
   @override
-  Future<void> create(Counter counter) async =>
+  Future<void> create(Counter counter) =>
       _create(counter.parentRef, counter.collectionName, counter.numShards);
 
   @override
-  Future<void> increment(Counter counter, {int? count}) async => _increment(
-        counter.parentRef,
-        counter.collectionName,
-        counter.numShards,
-        count: count,
-      );
+  Future<void> increment(Counter counter, {int? count}) => _increment(
+    counter.parentRef,
+    counter.collectionName,
+    counter.numShards,
+    count: count,
+  );
 
   @override
   Future<int> load(Counter counter) async {
@@ -59,8 +59,9 @@ class DistributedCounter implements DistributedCounterRepository {
   }) async {
     final shardId = Random().nextInt(numShards);
     final shardRef = ref.collection(collectionName).doc(shardId.toString());
-    await shardRef
-        .update(<String, dynamic>{'count': FieldValue.increment(count ?? 1)});
+    await shardRef.update(<String, dynamic>{
+      'count': FieldValue.increment(count ?? 1),
+    });
     return;
   }
 

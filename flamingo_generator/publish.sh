@@ -1,1 +1,1 @@
-flutter packages pub publish
+dart pub publish
