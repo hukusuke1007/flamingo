@@ -1,6 +1,7 @@
 # Flamingo
 
 [![pub package](https://img.shields.io/pub/v/flamingo.svg)](https://pub.dev/packages/flamingo)
+[![CI](https://github.com/hukusuke1007/flamingo/actions/workflows/flutter.yaml/badge.svg?branch=master)](https://github.com/hukusuke1007/flamingo/actions/workflows/flutter.yaml?query=branch%3Amaster)
 [![license: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/hukusuke1007/flamingo/blob/master/LICENSE)
 
 Flamingo is a model framework for Cloud Firestore and Cloud Storage in Flutter. Write a class with annotations, and read and write it as a document with types.
