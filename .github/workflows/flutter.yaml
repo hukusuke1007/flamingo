@@ -1,12 +1,20 @@
 name: flutter
 
+# Pull requests run only the jobs for the changed files.
+# The default branch runs all jobs, so the badge is accurate and the caches are
+# available to pull requests.
 on:
   push:
     branches:
       - master
+    paths-ignore: &docs
+      - "**.md"
+      - "**/LICENSE"
+      - ".github/FUNDING.yml"
   pull_request:
     branches:
       - master
+    paths-ignore: *docs
   workflow_dispatch:
 
 permissions:
@@ -14,12 +22,113 @@ permissions:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  analyze_and_test:
+  changes:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 5
+    permissions:
+      pull-requests: read
+    outputs:
+      flamingo: ${{ steps.filter.outputs.flamingo }}
+      flamingo_generator: ${{ steps.filter.outputs.flamingo_generator }}
+      generated_code: ${{ steps.filter.outputs.generated_code }}
+      web: ${{ steps.filter.outputs.web }}
+      android: ${{ steps.filter.outputs.android }}
+      ios: ${{ steps.filter.outputs.ios }}
+    steps:
+      - name: detect changed files
+        if: github.event_name == 'pull_request'
+        id: filter
+        uses: dorny/paths-filter@v4
+        with:
+          filters: |
+            flamingo:
+              - "flamingo/lib/**"
+              - "flamingo/test/**"
+              - "flamingo/example/lib/**"
+              - "flamingo/example/test/**"
+              - "flamingo/example/integration_test/**"
+              - "flamingo/example/test_driver/**"
+              - "flamingo/**/pubspec.yaml"
+              - "flamingo/**/analysis_options.yaml"
+              - "flamingo_annotation/**"
+              - ".github/workflows/flutter.yaml"
+            flamingo_generator:
+              - "flamingo_generator/**"
+              - "flamingo_annotation/**"
+              - ".github/workflows/flutter.yaml"
+            generated_code:
+              - "flamingo_generator/**"
+              - "flamingo_annotation/**"
+              - "flamingo/lib/**"
+              - "flamingo/pubspec.yaml"
+              - "flamingo/example/lib/model/**"
+              - "flamingo/example/build.yaml"
+              - "flamingo/example/pubspec.yaml"
+              - ".github/workflows/flutter.yaml"
+            web:
+              - "flamingo/lib/**"
+              - "flamingo/pubspec.yaml"
+              - "flamingo/example/lib/**"
+              - "flamingo/example/integration_test/**"
+              - "flamingo/example/test_driver/**"
+              - "flamingo/example/web/**"
+              - "flamingo/example/assets/**"
+              - "flamingo/example/pubspec.yaml"
+              - "flamingo/example/firebase.json"
+              - "flamingo/example/*.rules"
+              - "flamingo_annotation/lib/**"
+              - ".github/workflows/flutter.yaml"
+            # flamingo has no native code, so only the dependencies and the native
+            # projects of the example affect these builds.
+            android:
+              - "flamingo/pubspec.yaml"
+              - "flamingo/example/pubspec.yaml"
+              - "flamingo/example/android/**"
+              - ".github/workflows/flutter.yaml"
+            ios:
+              - "flamingo/pubspec.yaml"
+              - "flamingo/example/pubspec.yaml"
+              - "flamingo/example/ios/**"
+              - ".github/workflows/flutter.yaml"
+
+  flamingo:
+    needs: changes
+    if: github.event_name != 'pull_request' || needs.changes.outputs.flamingo == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: set up repository
+        uses: actions/checkout@v7
+      - name: set up flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      # This also gets the dependencies of flamingo/example.
+      - name: flutter pub get
+        working-directory: flamingo
+        run: flutter pub get
+      - name: dart format
+        run: dart format --output=none --set-exit-if-changed flamingo
+      - name: flutter analyze
+        working-directory: flamingo
+        run: flutter analyze --no-pub
+      - name: test flamingo
+        working-directory: flamingo
+        run: flutter test --no-pub
+      - name: test flamingo example
+        working-directory: flamingo/example
+        run: flutter test --no-pub
+
+  flamingo_generator:
+    name: flamingo_generator and flamingo_annotation
+    needs: changes
+    if: github.event_name != 'pull_request' || needs.changes.outputs.flamingo_generator == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: set up repository
         uses: actions/checkout@v7
@@ -30,37 +139,52 @@ jobs:
           cache: true
       - name: flutter pub get
         run: |
-          for package in flamingo_annotation flamingo_generator flamingo_generator/example flamingo flamingo/example; do
-            (cd "$package" && flutter pub get)
-          done
-      # The generated files are committed, so they must match the generator.
-      - name: generate code
-        run: |
-          (cd flamingo_generator/example && dart run build_runner build)
-          (cd flamingo/example && dart run build_runner build)
-          git diff --exit-code
+          (cd flamingo_annotation && flutter pub get)
+          (cd flamingo_generator && flutter pub get)
       - name: dart format
-        run: dart format --output=none --set-exit-if-changed .
+        run: dart format --output=none --set-exit-if-changed flamingo_annotation flamingo_generator
       - name: flutter analyze
         run: |
-          for package in flamingo_annotation flamingo_generator flamingo; do
-            (cd "$package" && flutter analyze)
-          done
+          (cd flamingo_annotation && flutter analyze --no-pub)
+          (cd flamingo_generator && flutter analyze --no-pub)
       - name: test flamingo_annotation
         working-directory: flamingo_annotation
         run: dart test
       - name: test flamingo_generator
         working-directory: flamingo_generator
         run: dart test
-      - name: test flamingo
-        working-directory: flamingo
-        run: flutter test
-      - name: test flamingo example
-        working-directory: flamingo/example
-        run: flutter test
+
+  # The generated files are committed, so they must match the generator.
+  generated_code:
+    needs: changes
+    if: github.event_name != 'pull_request' || needs.changes.outputs.generated_code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        package: [flamingo/example, flamingo_generator/example]
+    steps:
+      - name: set up repository
+        uses: actions/checkout@v7
+      - name: set up flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: flutter pub get
+        working-directory: ${{ matrix.package }}
+        run: flutter pub get
+      - name: generate code
+        working-directory: ${{ matrix.package }}
+        run: dart run build_runner build
+      - name: check the difference
+        run: git diff --exit-code
 
   integration_test_web:
     name: integration_test_web (${{ matrix.compiler }})
+    needs: changes
+    if: github.event_name != 'pull_request' || needs.changes.outputs.web == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
@@ -91,6 +215,11 @@ jobs:
           cache: true
       - name: install firebase-tools
         run: npm install -g firebase-tools@16
+      - name: cache the emulators
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/firebase/emulators
+          key: firebase-emulators-${{ runner.os }}-16
       - name: flutter pub get
         working-directory: flamingo/example
         run: flutter pub get
@@ -105,8 +234,12 @@ jobs:
           firebase emulators:exec "flutter drive $OPTIONS --driver=test_driver/integration_test.dart --target=integration_test/flamingo_test.dart -d web-server --browser-name=chrome --headless"
 
   android:
+    needs: changes
+    if: github.event_name != 'pull_request' || needs.changes.outputs.android == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    env:
+      GRADLE_OPTS: -Dorg.gradle.caching=true
     steps:
       - name: set up repository
         uses: actions/checkout@v7
@@ -115,6 +248,12 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
+          cache: gradle
+          cache-dependency-path: |
+            flamingo/pubspec.yaml
+            flamingo/example/pubspec.yaml
+            flamingo/example/android/**/*.gradle.kts
+            flamingo/example/android/gradle/wrapper/gradle-wrapper.properties
       - name: set up flutter
         uses: subosito/flutter-action@v2
         with:
@@ -122,9 +261,11 @@ jobs:
           cache: true
       - name: build example
         working-directory: flamingo/example
-        run: flutter build apk --debug
+        run: flutter build apk --debug --target-platform android-x64
 
   ios:
+    needs: changes
+    if: github.event_name != 'pull_request' || needs.changes.outputs.ios == 'true'
     runs-on: macos-latest
     timeout-minutes: 45
     steps:
@@ -135,6 +276,12 @@ jobs:
         with:
           channel: stable
           cache: true
+      - name: cache the Swift packages
+        uses: actions/cache@v6
+        with:
+          path: ~/Library/Caches/org.swift.swiftpm
+          key: swiftpm-${{ runner.os }}-${{ hashFiles('flamingo/pubspec.yaml', 'flamingo/example/pubspec.yaml') }}
+          restore-keys: swiftpm-${{ runner.os }}-
       - name: build example
         working-directory: flamingo/example
         run: flutter build ios --debug --no-codesign
